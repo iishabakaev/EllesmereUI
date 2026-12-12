@@ -17,16 +17,27 @@ These six optional addons cover nine reference addons. The choices below favor f
 
 | Раздел | Команда | Что проверить |
 | --- | --- | --- |
-| Атлас | `/euiatlas` | Включите фильтр активных заданий при открытии. Откройте окно заново и проверьте список. |
-| Маршруты | `/euiroute` | Включите исключение перелётов или камня возвращения. Сравните путь до метки на карте. |
+| Атлас | `/euiatlas` | Выберите задание. Нажмите «Маршруты», затем «Задания», чтобы вернуться к тому же поиску и масштабу карты. |
+| Маршруты | `/euiroute` | На открытой карте выберите «Места», затем пункт назначения. «Шаги» покажут путь. Если карта закрыта, откроется отдельный планировщик. |
 | Путеводитель по подземельям | `/euijournal` | Выберите начальную вкладку. Добавьте предмет в список желаний через `/euijournal want 12345`, подставив ID предмета. Повтор команды убирает его. |
 | Рынок | `/euimarket` | Выберите характеристику и минимальный прирост. Для цен включите «Делиться ценами полного сканирования» и «Цены в подсказках сумок», затем выполните полное сканирование у аукциониста. |
 | Обучение | `/euitrain` | Включите запись посещений и напоминания. Посетите учителя, затем проверьте сохранённые предложения. |
 | Стартовая панель | `/euistarter` | Выберите ветку, режим и управление. Нажмите «Предпросмотр раскладки». Для активации потребуется отдельное подтверждение. Команда `/euistarter stop` освобождает клавиши. |
 
+### Где искать функции в игре
+
+- **Книга заклинаний**. Нажмите P и выберите «Обучение» рядом с «Навыками». Можно искать умения и смотреть стоимость до первого визита. У учителя кнопка «Навыки и рецепты» открывает план рядом с его предложениями. После посещения записанные цены имеют приоритет над примерными.
+- **Аукцион**. Вкладка «Рынок» стоит рядом с «Купить», «Продать» и «Аукционы». Она использует текущую выдачу. В «Сумках» наведите курсор на стопку для сравнения цен. ПКМ добавляет предмет в покупки или удаляет его, Shift + ЛКМ меняет количество. Для проверки конкретного предмета введите `/euimarket Зелье`. Вне аукциона доступны список, поиск по сохранённому скану и ID. Включите «Сохранять последний полный скан» до сканирования, если нужны цены после перезагрузки. Срок действия по умолчанию составляет 12 часов.
+- **Карта**. В настройках «Атласа» включите «Открывать Атлас клавишей карты мира» и при желании «Цели заданий на миникарте». Клавиша M откроет Атлас. Колесо приближает участок под курсором до 64×. «Убрать туман» относится к рисованной карте. «Ландшафт» показывает местность без тумана там, где есть текстуры. В правой колонке «Маршруты» переключают список заданий на выбор места и шаги маршрута. Alt + щелчок по карте запускает навигацию. Положение стрелки меняется в Unlock Mode.
+- **Подземелья**. Выберите подземелье и нажмите на босса либо «Задания». Вкладка «Добыча» ищет предметы по названию или ID и показывает источники. Alt + щелчок по предмету открывает «Рынок», «Назад» возвращает к прежней странице. В поиске группы включите «Быстрые действия для подземелий», чтобы открыть «Журнал» вместо результатов. «Группы по списку желаний» поднимают или отбирают нужные группы. «Предпросмотр заявок в группу» позволяет проверить текст до ручной отправки.
+- **Подсказки предметов**. В настройках сумок включите «Названия заданий в сумках», «Сравнение по веткам талантов», «Сравнение цен продажи» и «Реагенты для профессий». После входа откройте нужные профессии для чтения изученных рецептов. Для цен аукциона включите обмен ценами в «Рынке» и выполните полный скан. Сравнение цен дано за единицу до комиссии. Для связанных с заданием предметов и известных реагентов рекомендация продажи скрывается.
+- **Улучшения**. Баллы по трём веткам показывают разницу с экипировкой по весам характеристик. Процент рассчитывается от баллов надетого предмета. При нулевой базе вместо процента показан прочерк. Эффекты срабатываний и бонусы комплектов не учтены. В настройках «Рынка» выберите ветку и включите «Лучшая награда за задание» для отметки в окне награды.
+- **Стартовая панель**. Все пять режимов оставлены из-за различий в управлении. Соло отдаёт приоритет самостоятельной игре, группа добавляет выбор союзников, подземелье сочетает союзников с метками, рейд оставляет метки без четырёх клавиш группы, PvP добавляет фокус и выбор ближайшего вражеского игрока.
+
 ### Окна и профили
 
-В каждом разделе можно менять масштаб, прозрачность, блокировать перетаскивание и сбрасывать позицию. Для точного размещения сначала откройте нужное окно, затем включите **Unlock Mode**. У активной панели Starter есть собственная позиция для персонажа.
+
+Панели используют фон, рамку и акцент активного оформления EllesmereUI. Встроенные разделы следуют за окном игры. Для самостоятельных окон можно менять масштаб, прозрачность, блокировать перетаскивание и сбрасывать позицию. Для точного размещения сначала откройте нужное окно, затем включите **Unlock Mode**. У активной панели Starter есть собственная позиция для персонажа.
 
 Для проверки создайте второй профиль в **Profiles**. Измените масштаб одного окна. Проверьте отмену правки через Undo, затем вернитесь к первому профилю. Значок синхронизации рядом с модулем появляется при наличии нескольких профилей. Выберите профили для синхронизации и укажите источник настроек. При синхронизации каждый профиль сохраняет собственные положение и масштаб окна. Для отдельных значений по специализации используйте переопределения на странице модуля.
 
@@ -37,7 +48,7 @@ These six optional addons cover nine reference addons. The choices below favor f
 Дополнительные отметки и команды меню по умолчанию выключены. Найти переключатель можно по его названию в поиске `/eui`.
 
 - **Трекер заданий**. Включите собственный трекер EUI, затем «Атлас заданий в меню ПКМ» и «Маршруты в меню ПКМ». Щёлкните правой кнопкой по заданию и выберите действие.
-- **Миникарта**. Включите открытие микроменю средней кнопкой и «Быстрая навигация». Нажмите среднюю кнопку на миникарте. Ctrl+клик на атласе или маршрутах использует текущее задание. Подсказка маршрута показывает первый шаг, пока планировщик открыт.
+- **Миникарта**. Включите открытие микроменю средней кнопкой и «Быстрая навигация». Нажмите среднюю кнопку на миникарте. Ctrl+клик на атласе или маршрутах использует текущее задание. При активной навигации подсказка маршрута показывает следующий шаг и после закрытия планировщика.
 - **Поиск группы**. Включите «Быстрые действия для подземелий». В результатах для одного подземелья наведите курсор на кнопку направления. Ctrl+клик откроет путеводитель, Alt+клик построит маршрут. Обычный клик ставит метку.
 - **Сумки → Категории**. Включите «Звёзды списка желаний» и «Стрелки улучшений от плагина „Рынок“». Сравнение использует экипировку и критерий рынка. Для стрелок сканирование аукциона не требуется.
 - **Quickdraw**. В панелях интерфейса добавьте нужные действия или выберите набор «Плагины Ellesmere». Открытие окон через Quickdraw доступно вне боя.
@@ -58,26 +69,27 @@ These six optional addons cover nine reference addons. The choices below favor f
 
 Open **Market > Auction House > Shopping**. Set **Max gold per item** (zero means unlimited), **Upgrade metric**, **Minimum gain**, and **Best per slot**. Choose **Gold per point** to compare cost for each extra point of the selected stat.
 
-1. Visit an auctioneer and type `/euimarket`. Enter a name and press **Find**. Wait for the current request to finish. Narrow the name if results are partial. Switching tabs while waiting keeps the new tab open.
-2. Right-click a result to save or remove it. **Shopping** keeps the last price and previous different price. Hover for details. Click a row to search again. Lists use realm on retail and ruleset plus faction on Forever.
+1. Visit an auctioneer and select **Market** beside the native tabs or type `/euimarket`. Enter a name and press **Find**. Wait for the current request to finish. Narrow the name if results are partial. Switching tabs while waiting keeps the new tab open.
+2. Right-click a result to save or remove it. **Shopping** keeps the current quote and up to eight previous price changes. Shift-click to set a quantity. **Bags** compares stack values before fees. Hover for details. Click a row to search again. Lists use realm on retail and ruleset plus faction on Forever.
 3. Press **Full scan** for **Upgrades**. The scan considers usable buyouts and compares one metric against equipped gear. Review the item tooltip before buying. Rescan after changing gear or filters. Blizzard limits repeat scans.
 4. Click **Listings** to compare your active buyouts with the latest search. Items missing from that search use the last full scan. Hover for the quote source and time. Prices combine variants by item ID. Confirm the actual variant and price in the auction house. Buy, sell and cancel there. Search for **Auction House** in Blizzard Skins+ to style those views.
 
-On Forever, enable **Share full scan prices** before scanning. Under **Forever Essentials > Loot**, enable **Enable Loot Feed** and either **Show Item Price** or **Gold per Hour Tracker**. Turn on **Use Auction Prices** and choose **Market** in its cog. The same source is available under **General > Enable Junk Items Window > Use Auction Prices**. Missing quotes fall back to vendor prices. Shared prices last until logout, reload or disabling sharing. Closing Market cancels pending scans and clears detailed results.
+On Forever, enable **Share full scan prices** before scanning. Under **Forever Essentials > Loot**, enable **Enable Loot Feed** and either **Show Item Price** or **Gold per Hour Tracker**. Turn on **Use Auction Prices** and choose **Market** in its cog. The same source is available under **General > Enable Junk Items Window > Use Auction Prices**. Missing quotes fall back to vendor prices. Enable **Save Last Full Scan** to retain quotes after a reload. **Quote Lifetime (hours)** ranges from 1 to 72, with a default of 12. Closing Market cancels pending scans and clears detailed results.
 
-On Forever, enable **Share full scan prices** and **Bag price tooltips** in Market. Run **Full scan** and hover over bag or equipment items. The line shows the scan time and lowest unit price for the item ID across variants. It lasts until logout or until sharing is disabled. If a request times out, retry when the auction house is available.
+On Forever, enable **Share full scan prices** and **Bag price tooltips** in Market. Run **Full scan** and hover over bag or equipment items. The line shows the scan time and lowest unit price for the item ID across variants. Turn off sharing to remove these tooltip prices. If a request times out, retry when the auction house is available.
 
 Market does not simulate specs, calculate crafting profits, automate trades or maintain long-term charts.
 
 ## Atlas
 
-Type `/euiatlas` or use **Atlas > Quest Map > Explore > Open**. **My zone** returns to the player. Right-click the map or choose **Parent** to zoom out to the surrounding region. Click a zone to enter it. Scroll to zoom, drag to pan and press **Reset** to fit the current map.
+Type `/euiatlas` or use **Atlas > Quest Map > Explore > Open**. Enable **Open Atlas with the world map key** to use your current world map binding, usually M. The **Blizzard map** button opens the original map outside combat. Turning the setting off restores the original binding. Binding changes made in combat apply when combat ends.
 
-- Search by title or exact quest ID. Click **All quests** to show only active quests. Click **Active only** to restore offers and possible starts. Scroll the list. Click a row to focus its pins and click again to restore the other quests. Hover for objectives. The map shows up to 100 quest pins, with up to 20 locations per quest. When the pin limit appears, search or focus a quest to see its locations.
-- `*` marks objectives, `?` turn-ins, `!` client offers and `@` your position when available. Position updates when movement stops. Click a quest pin or Shift-click the map to set a waypoint outside combat.
-- On Forever, click **QuestieDB off** to start indexing. The button changes to **QuestieDB on** when ready. `~` marks possible starts. Level, class, race and basic prerequisites narrow suggestions. Reputation, professions, seasonal rules and other conditions can still block a quest. The index uses zone assignments and samples spawn sites. Some sources and completed objectives can remain visible.
-
-Atlas uses individual client maps. It does not stitch the continents into one seamless image or add minimap pins.
+- **My zone** returns to your location. Right-click or choose **Parent** to go up a map level. Click a zone to enter it. Scroll to zoom up to 64 times around your cursor, drag to pan and use **Reset** to fit the current map.
+- With Routes installed on Forever, select **Routes** to replace the quest list with the planner. Choose a destination under **Places**. **Steps** shows the itinerary, and the map previews the path. **Quests** restores the previous quest search and selection. Switching panels keeps the map position, zoom and destination.
+- On Forever, **Terrain** displays the client's outdoor minimap tiles. The painted map remains visible where tiles are missing or the view is too wide. **Reveal map** fills in unexplored areas from the available zone art. **Restore fog** brings back the explored view. Neither changes exploration progress.
+- Search by title, target name or exact quest ID. Click **All quests** to show only active quests. Click **Active only** to restore offers and possible starts. Click a row to focus its pins and click again to restore the other quests. Hover for objectives. The map shows up to 100 quest pins, with up to 20 locations per quest. When you reach the limit, search or focus a quest to see its locations.
+- Click a quest pin or Shift-click the map to set a waypoint outside combat. On Forever, Alt-click a pin, quest row or map point to start navigation with Routes. In Atlas settings, **Quest objectives on the minimap** shows nearby objectives and turn-ins while the map is closed.
+- On Forever, click **QuestieDB off** to start indexing. The button changes to **QuestieDB on** when ready. To use the provider across sessions, enable **Use QuestieDB on login**. Gray icons mark possible starts. Level, class, race and basic prerequisites narrow suggestions. Reputation, professions, seasonal rules and other conditions can still block a quest. The index uses zone assignments and samples spawn sites. Some sources and completed objectives can remain visible.
 
 ### Existing map and quest controls
 
@@ -89,6 +101,7 @@ Atlas uses individual client maps. It does not stitch the continents into one se
 
 Open **Dungeon Journal > Field Guide** or type `/euijournal`. Select a dungeon to browse bosses. Click an entrance and then the map link printed in chat. The catalog covers 246 encounters across 29 instances from [Blizzard's DungeonEncounter data](https://wago.tools/db2/DungeonEncounter?build=1.60.1.71346).
 
+- `/euijournal loot` searches by item name or ID. The built-in Classic reference covers 707 items from 161 encounters and 279 quests on 20 maps. The other nine maps rely on available in-game or provider data. Associations from [CMaNGOS Classic DB](https://github.com/cmangos/classic-db) can differ in Forever, even when IDs match the client.
 - `/euijournal quests` shows relevant quests in your log and available reward information. **Load QuestieDB** adds possible dungeon quests for both factions, starter locations and candidate boss drops. Drops depend on matching boss names in English or an available localized alias. Install the matching EllesmereUILocales folder for translated names. The database cannot guarantee eligibility or complete loot tables.
 - Click a reward or drop on the right to star it. Use `/euijournal wishlist` to review stars. `/euijournal want 12345` toggles item ID 12345.
 - `/euijournal rolls` shows recent drops, votes and winners where the client supplies them. The journal keeps up to 60 drops per character. **Fold** keeps recording kills and rolls in a small strip. **Open** restores it. Closing stops recording. Reopening imports available client loot history.
@@ -105,18 +118,19 @@ The journal has no cross-player sync, external group channel or player ratings.
 1. Type `/euitrain options` or open **Training > Planner**. Enable **Remember trainer visits**. Optionally enable **Level-up reminder** for saved general skills.
 2. Visit each class, weapon, profession or pet trainer with all service filters checked. Open `/euitrain`. **Here** shows the current trainer. Other tabs combine saved visits. Search by skill, trainer, zone or requirement.
 3. Review prices and next-level totals. **Check now** lists skills whose recorded level you reached. Its estimated cost stays separate from the confirmed available total. Verify other requirements at the trainer. Right-click to skip or restore a skill. Ctrl-right-click affects all recorded ranks. Pet training points are separate.
-4. Open a profession and click **Recipes** to refresh the client-provided recipe list and sources. Revisit trainers to refresh prices. There is no preloaded trainer catalog.
+4. Open a profession and click **Recipes** to refresh the client-provided recipe list and sources. Revisit trainers to refresh prices. The built-in guide uses [Forever skill data](https://wago.tools/db2/SkillLineAbility?build=1.60.1.71346) and estimated trainer costs from [CMaNGOS Classic DB](https://github.com/cmangos/classic-db). Talent and racial requirements can affect availability.
 
 **Quality of Life > UI > Train All Button** buys eligible services at supported trainers. It can buy skills skipped in the planner. **Forever Essentials > General > Auto Uprank Spells on Bars** updates action bars after training. Search Blizzard Skins+ for **Trainer** to style the trainer window.
 
 ## Routes on Forever
 
-Enable **EllesmereUI Routes** in the AddOns list. Open **Routes > Route Planner > Travel > Open planner** or type `/euiroute`. The plugin works without Atlas and Dungeon Journal. Type the command again or press Escape to close.
+Enable **EllesmereUI Routes** in the AddOns list. Open **Routes > Route Planner > Travel > Open planner** or type `/euiroute`. If Atlas is open, the planner appears beside the map. With Atlas closed or disabled, the command opens the standalone planner. Type the command again to close the planner.
 
-1. Choose a destination on the left. Search by zone, entrance or flight point. A zone center is an approximate destination. Undiscovered flight points are places to visit, not connections the planner assumes you know.
-2. Read the steps on the right. Each shows where to depart and how long walking there plus the crossing or flight may take. Click a step outside combat to replace the current map pin with its departure point. Click the last row to pin the destination. Planning alone leaves the pin unchanged.
-3. Travel manually. The open window recalculates when you change zones or stop moving. **Replan** refreshes your position. **Flights on** toggles flight suggestions. **No flight data** means you need to enable Forever Essentials and reload. The final destination stays in the planner while you track intermediate points.
-4. Type `/euiroute nearby` or click **Nearby** to index friendly service NPCs using optional QuestieDB. Search by name or role, such as vendor, repair, trainer, banker or innkeeper. Results cover the current zone, sorted by straight-line distance. Phasing and reputation can affect access. **All places** restores the regular list.
+1. Choose a destination under **Places** or in the standalone planner's left column. Search by zone, entrance or flight point. A zone center is an approximate destination. Undiscovered flight points are places to visit.
+2. Read **Steps** or the planner's right column. Each step shows where to depart and how long walking there plus the crossing or flight may take. Click a step outside combat to replace the current map pin with its departure point. Click the last row to pin the destination. Planning alone leaves the pin unchanged.
+3. Choose **Start navigation** (`/euiroute go`) or **Route on map** (`/euiroute map`). The arrow shows the next departure relative to your character's facing. The star on the minimap marks its direction. Click the arrow to open the route map. Drag to move it. Right-click it or use `/euiroute stop` to stop navigation. The numbered points correspond to the steps in the planner. Lines show estimated travel between points. Navigation works on the Blizzard map without Atlas.
+4. Travel manually. The active route updates as you enter another zone or land. **Replan** refreshes your position. **Flights on** toggles flight suggestions. **No flight data** means you need to enable Forever Essentials and reload. The final destination stays in the planner while you track intermediate points.
+5. Type `/euiroute nearby` or click **Nearby** to index friendly service NPCs using optional QuestieDB. Search by name or role, such as vendor, repair, trainer, banker or innkeeper. Results cover the current zone, sorted by straight-line distance. Phasing and reputation can affect access. **All places** restores the regular list.
 
 | Destination | How to select it |
 | --- | --- |
@@ -180,7 +194,9 @@ Starter saves the selected layout per character. It leaves permanent keybindings
 
 For mounts or a custom set of frequently used actions, enable **EllesmereUI Quickdraw** in AddOns. In `/eui`, enable **Quickdraw**, then choose **Add Action Menu > Empty Action Menu**. Use **Add Action** to pick a mount from **Mounts** or add a usable item. Set **Action Menu Keybind** to an unused key. Hold the key, point or scroll to the desired action and release it. For ping and interact, check Starter's **Controls** tab and change assignments in the game's **Options > Keybindings**.
 
-## Два источника данных в нашей сборке
+## Источники данных в нашей сборке
+
+**Встроенный справочник** содержит классические связи предметов, боссов и заданий, а также примерные цены обучения. На новых картах и при изменениях в Forever возможны отличия.
 
 **Blizzard API** работает сразу. Откройте `/euiatlas` для заданий на карте, `/euijournal quests` для заданий подземелий и `/euiroute quest` для маршрута к отслеживаемому заданию. Нужна доступная клиенту точка назначения. Прогресс берётся из игры.
 

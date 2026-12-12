@@ -65,6 +65,7 @@ EllesmereUI_RetailAtlas.lua
 EllesmereUI_BuffPresets.lua
 EllesmereUI_UICore.lua
 EllesmereUI_PluginWindows.lua
+EllesmereUI_ItemScores.lua
 EllesmereUI_Ticker.lua
 EllesmereUI_Mouse.lua
 EllesmereUI_BlizzardParty.lua

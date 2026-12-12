@@ -22,6 +22,7 @@ EUI_Bags_Header.lua
 EUI_Bags_Footer.lua
 EUI_Bags_Shared.lua
 EUI_Bags_Slots.lua
+EUI_Bags_ItemTips.lua
 EUI_Bags_Select.lua
 EUI_Bags_Sidebar.lua
 EUI_Bags_Refresh.lua

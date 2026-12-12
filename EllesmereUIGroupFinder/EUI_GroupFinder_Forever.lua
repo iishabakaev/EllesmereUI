@@ -196,10 +196,74 @@ local function ActivityText(info)
     return fmt and string.format(fmt, #list) or ""
 end
 
+-- A draft is never proof a whisper was sent. Keep only the leaders for whom
+-- a draft was prepared this session, and re-check the live listing on accept.
+do
+    local drafts
+    function ns.ForeverRequest(id)
+        if not Shown("requestPreview") then return Whisper(id) end
+        if not active or InCombatLockdown() then return end
+        local info = Info(id)
+        if not info or info.isDelisted or info.hasSelf or not info.leaderName then return end
+        local name = EUI.BuildFullName(info.leaderName) or info.leaderName
+        local activity = ActivityText(info)
+        local function Valid()
+            if not active or not Shown("requestPreview") or InCombatLockdown() or not tContains(shown, id) then return false end
+            local current = Info(id)
+            return current and not current.isDelisted and not current.hasSelf and current.leaderName == info.leaderName
+                and ActivityText(current) == activity
+        end
+        local function Preview()
+            if not Valid() then return end
+            local class = UnitClass("player")
+            local level = UnitLevel("player")
+            if ns.ForeverSecret(class) or ns.ForeverSecret(level) then return end
+            EUI:ShowInputPopup({
+                title = EllesmereUI.Lf("Request to %s", name),
+                message = activity,
+                initialText = EllesmereUI.Lf("Hi! Level %d %s here. May I join?", level, class),
+                confirmText = "Prepare Whisper",
+                maxLetters = 220,
+                validate = function(text)
+                    if not Valid() then return EllesmereUI.L("Listing changed. Select the group again.") end
+                    if #text > 255 then return EllesmereUI.L("Shorten the message.") end
+                end,
+                onConfirm = function(text)
+                    if not Valid() or text:find("[\r\n]") then return end
+                    drafts = drafts or {}
+                    drafts[name] = true
+                    -- A Forever name can contain a space. Use the existing player link.
+                    Whisper(id)
+                    EUI:ShowCopyPopup(EllesmereUI.Lf("Request to %s", name),
+                        EllesmereUI.L("Copy this text, click the leader's name in chat and paste it into the whisper."), text)
+                end,
+            })
+        end
+        if drafts and drafts[name] then
+            EUI:ShowConfirmPopup({
+                title = "Repeat Group Request",
+                message = EllesmereUI.Lf("You already prepared a whisper to %s this session. Prepare another?", name),
+                confirmText = "New Draft", onConfirm = Preview,
+            })
+        else Preview() end
+    end
+
+end
+
 local function SyncButtons()
     if not whisperBtn then return end
+    if ns.groupJournal and ns.groupJournal:IsShown() then
+        whisperBtn:SetEnabled(false)
+        inviteBtn:SetEnabled(false)
+        return
+    end
     local info = Info(selected)
-    whisperBtn:SetEnabled(info ~= nil and not info.hasSelf and info.leaderName ~= nil)
+    local preview = Shown("requestPreview")
+    if preview ~= whisperBtn.previewLabel then
+        whisperBtn.previewLabel = preview
+        whisperBtn:SetText(preview and EllesmereUI.L("Preview Request") or SEND_MESSAGE or "Send Message")
+    end
+    whisperBtn:SetEnabled(info ~= nil and not info.hasSelf and not (preview and info.isDelisted) and info.leaderName ~= nil)
     inviteBtn:SetEnabled(CanInvite(selected))
 end
 
@@ -211,9 +275,9 @@ local function Menu(anchor, id)
     if not info then return end
     local leader = info.leaderName
     EUI.ShowContextMenu(anchor, {
-        { text = SEND_MESSAGE or "Send Message", noLoc = true,
-          isDisabled = function() return not leader or info.hasSelf end,
-          onClick = function() Whisper(id) end },
+        { text = Shown("requestPreview") and EllesmereUI.L("Preview Request") or SEND_MESSAGE or "Send Message", noLoc = true,
+          isDisabled = function() return not leader or info.hasSelf or (Shown("requestPreview") and info.isDelisted) end,
+          onClick = function() ns.ForeverRequest(id) end },
         { text = GROUP_INVITE or "Group Invite", noLoc = true,
           isDisabled = function() return not CanInvite(id) end,
           onClick = function() Invite(id) end },
@@ -242,11 +306,15 @@ local function ShowTip(row)
     if not info then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT", 25, 0)
     GameTooltip:AddLine(ActivityText(info), 1, 0.82, 0, true)
+    local preview
     if Shown("dungeonLinks") and EUI.DungeonPreview and not InCombatLockdown() then
         local ids = info.activityIDs
         local activity = ids and #ids == 1 and C_LFGList.GetActivityInfoTable(ids[1])
-        local preview = activity and EUI.DungeonPreview(activity.mapID)
+        preview = activity and EUI.DungeonPreview(activity.mapID)
         if preview then GameTooltip:AddLine(preview, .8, .83, .86, true) end
+    end
+    if not preview and ns.foreverWishlist and ns.foreverWishlist[id] then
+        GameTooltip:AddLine(EllesmereUI.Lf("Known wishlist drops: %d", ns.foreverWishlist[id]), 1, .81, .39)
     end
     if info.comment and info.comment ~= "" then
         GameTooltip:AddLine(info.comment, 0.9, 0.9, 0.9, true)
@@ -693,6 +761,7 @@ local function Fill(r, id)
     local room = math.max(20, (r.textW or 150) - lw)
     r.name:SetWidth(math.min(math.ceil(r.name:GetUnboundedStringWidth()) + 1, room))
     local act = ActivityText(info)
+    if ns.foreverWishlist and ns.foreverWishlist[id] then act = "|cffffcf64* " .. ns.foreverWishlist[id] .. "|r  " .. act end
     if off then act = act .. "  |cffff2020" .. EUI.L("Delisted") .. "|r" end
     r.act:SetText(act)
     if off then r.act:SetTextColor(GRAY[1], GRAY[2], GRAY[3])
@@ -778,26 +847,90 @@ end
 -------------------------------------------------------------------------------
 --  the list
 -------------------------------------------------------------------------------
--- blizzard's results in blizzard's order; nothing while a search runs
-local function Collect()
-    wipe(shown)
-    -- no category yet: a hint to pick one instead of everything
-    local none = Category() == 0
-    if hint then hint:SetShown(none) end
-    if BF.NoResultsFound then BF.NoResultsFound:SetAlpha(none and 0 or 1) end
-    if none then return end
-    local res = BF.results
-    if BF.searching or type(res) ~= "table" or ns.ForeverSecret(res) then return end
-    local want = LivePicks()
-    for i = 1, #res do
-        local id = res[i]
-        if not want or Passes(id, want) then shown[#shown + 1] = id end
+local Collect
+do
+    local byMap, visited, later
+    local function Wanted(info, want)
+        if not info or info.isDelisted then return 0 end
+        wipe(visited)
+        local total = 0
+        for _, activityID in ipairs(info.activityIDs or NONE) do
+            if not want or want[activityID] then
+                local activity = C_LFGList.GetActivityInfoTable(activityID)
+                local map = not ns.ForeverSecret(activity) and activity and activity.mapID
+                if not ns.ForeverSecret(map) and map and not visited[map] then
+                    visited[map] = true
+                    if not byMap[map] then byMap[map] = EUI.JournalWantedCount(map) or 0 end
+                    total = total + byMap[map]
+                end
+            end
+        end
+        return total
     end
-    if selected and not tContains(shown, selected) then selected = nil end
+
+    -- Partition our list only. Keep Blizzard's order inside each section.
+    function Collect()
+        wipe(shown)
+        if ns.foreverWishlist then wipe(ns.foreverWishlist) end
+        -- no category yet: a hint to pick one instead of everything
+        local none = Category() == 0
+        if hint then
+            if none then hint:SetText(EUI.L("Select a category")) end
+            hint:SetShown(none)
+        end
+        if BF.NoResultsFound then BF.NoResultsFound:SetAlpha(none and 0 or 1) end
+        if none then return end
+        local res = BF.results
+        if BF.searching or type(res) ~= "table" or ns.ForeverSecret(res) then return end
+        local want = LivePicks()
+        local mode = Category() == DUNGEONS and EUI.JournalWantedCount and ns.Cfg().wishlistGroups
+        local filter = mode == "first" or mode == "only"
+        if filter then
+            if not ns.foreverWishlist then ns.foreverWishlist, byMap, visited, later = {}, {}, {}, {} end
+            wipe(byMap)
+            wipe(later)
+        end
+        for i = 1, #res do
+            local id = res[i]
+            if not want or Passes(id, want) then
+                if filter then
+                    local info = Info(id)
+                    local count = Wanted(info, want)
+                    if count > 0 then ns.foreverWishlist[id] = count end
+                    if count > 0 or (info and info.hasSelf) then
+                        shown[#shown + 1] = id
+                    elseif mode == "first" then
+                        later[#later + 1] = id
+                    end
+                else
+                    shown[#shown + 1] = id
+                end
+            end
+        end
+        if filter then
+            for i = 1, #later do shown[#shown + 1] = later[i] end
+            if #shown == 0 and #res > 0 and hint then
+                hint:SetText(EllesmereUI.L("No groups match known wishlist drops."))
+                hint:Show()
+            end
+        end
+        if selected and not tContains(shown, selected) then selected = nil end
+    end
+
+    function EUI.RefreshGroupFinderWishlist(force)
+        if not active or Category() ~= DUNGEONS or (not force and ns.Cfg().wishlistGroups == "off") then return end
+        scrollPx = 0
+        ns.ForeverRefresh()
+    end
 end
 
 function Paint()
     if not (frame and active) then return end
+    if ns.groupJournal and ns.groupJournal:IsShown() then
+        thumb:Hide()
+        SyncButtons()
+        return
+    end
     local height = body:GetHeight() or 0
     local rowH = ns.OwnListRowHeight()
     local per = rowH + GAP
@@ -857,7 +990,10 @@ do
             ns.ForeverRefresh()
             return
         end
-        if active then
+        if active and ns.foreverWishlist and Category() == DUNGEONS and ns.Cfg().wishlistGroups ~= "off" then
+            Collect()
+            Paint()
+        elseif active then
             for id in pairs(dirty) do
                 for i = 1, #rows do
                     local r = rows[i]
@@ -1874,6 +2010,28 @@ local function Dungeons()
     return dungeons
 end
 
+function ns.CloseGroupJournal()
+    if not ns.groupJournal or not ns.groupJournal:IsShown() then return end
+    ns.groupJournal:Hide()
+    body:Show()
+    Paint()
+end
+
+function ns.ShowGroupJournal(map, restore)
+    if not active or not Shown("dungeonLinks") or not EUI.CreateGroupJournal
+        or InCombatLockdown() or ns.ForeverSecret(map) or Category() ~= DUNGEONS then return end
+    if not ns.groupJournal then
+        ns.groupJournal = EUI.CreateGroupJournal(frame, ns.CloseGroupJournal, function()
+            ns.ShowGroupJournal(nil, true)
+        end)
+        ns.groupJournal:SetAllPoints(body)
+    end
+    if not ns.groupJournal:Browse(map, restore) then return end
+    body:Hide()
+    Paint()
+    return true
+end
+
 local function SquareEnter(self)
     local d = self.dungeon
     if not d then return end
@@ -1882,12 +2040,19 @@ local function SquareEnter(self)
         lv = (LEVEL or "Level") .. " " .. d.lo
         if d.hi > d.lo then lv = lv .. "-" .. d.hi end
     end
-    Tip(self, d.name, lv, d.ok and EUI.L("Click to toggle") or nil)
+    Tip(self, d.name, lv, d.ok and EUI.L("Click to toggle") or nil,
+        d.ok and Shown("dungeonLinks") and EUI.CreateGroupJournal and EllesmereUI.L("Ctrl-click to open Dungeon Journal.") or nil)
 end
 
 local function Toggle(self)
     local d = self.dungeon
     if not (d and d.ok) then return end
+    if Shown("dungeonLinks") and EUI.CreateGroupJournal and IsControlKeyDown() then
+        Untip()
+        ns.ShowGroupJournal(d.map)
+        return
+    end
+    ns.CloseGroupJournal()
     local c = ns.Cfg()
     if type(c.foreverDungeons) ~= "table" then c.foreverDungeons = {} end
     local p = c.foreverDungeons
@@ -2036,13 +2201,37 @@ end
 local labelled = {}
 local function LayoutStrip()
     local list = Dungeons()
+    local journal = Shown("dungeonLinks") and EUI.CreateGroupJournal and Category() == DUNGEONS
+    if journal and not strip.guide then
+        local guide = Skinned(row2, 70, SQ)
+        guide:SetPoint("RIGHT")
+        local label = guide.top:CreateFontString(nil, "OVERLAY")
+        EUI.ApplyModuleFont(label, nil, 11, FOLDER, "")
+        label:SetPoint("CENTER")
+        label:SetText(EllesmereUI.L("Journal"))
+        guide:SetScript("OnEnter", function(self) Tip(self, EllesmereUI.L("Dungeon Journal")) end)
+        guide:SetScript("OnLeave", Untip)
+        guide:SetScript("OnClick", function()
+            Untip()
+            if ns.groupJournal and ns.groupJournal:IsShown() then ns.CloseGroupJournal(); return end
+            local info = Info(selected)
+            local ids = info and info.activityIDs
+            local activity = ids and #ids == 1 and C_LFGList.GetActivityInfoTable(ids[1])
+            if not ns.ForeverSecret(activity) and activity and not ns.ForeverSecret(activity.mapID)
+                and activity.mapID and ns.ShowGroupJournal(activity.mapID) then return end
+            ns.ShowGroupJournal()
+        end)
+        strip.guide = guide
+    end
+    if strip.guide then strip.guide:SetShown(not not journal) end
+    if not journal then ns.CloseGroupJournal() end
     if #list == 0 then
         strip.clip:Hide(); strip.left:Hide(); strip.right:Hide()
         for _, sq in ipairs(strip.squares) do sq.dungeon = nil; sq:Hide() end
         return
     end
     local per = SQ + ROW_GAP
-    local room = LIST_W
+    local room = LIST_W - (journal and (70 + ROW_GAP) or 0)
     local fits = #list * per - ROW_GAP <= room
     strip.clip:ClearAllPoints()
     strip.left:ClearAllPoints()
@@ -2056,7 +2245,7 @@ local function LayoutStrip()
         strip.left:SetSize(ARROW_W, SQ)
         strip.right:SetSize(ARROW_W, SQ)
         strip.left:SetPoint("LEFT", row2, "LEFT", 0, 0)
-        strip.right:SetPoint("RIGHT", row2, "RIGHT", 0, 0)
+        strip.right:SetPoint("RIGHT", row2, "RIGHT", room - LIST_W, 0)
         strip.left:Show(); strip.right:Show()
         strip.clip:SetPoint("LEFT", strip.left, "RIGHT", ROW_GAP, 0)
     end
@@ -2375,7 +2564,8 @@ do
         local route = links and EUI.PlanTravelRoute and map
         local row = root:CreateButton(d.name, function()
             if journal and IsControlKeyDown() then
-                if not InCombatLockdown() and not EUI.ShowJournalDungeon(d.map) then
+                if not InCombatLockdown() and not (EUI.CreateGroupJournal and ns.ShowGroupJournal(d.map))
+                    and not EUI.ShowJournalDungeon(d.map) then
                     EUI.Print(EllesmereUI.L("No journal entry for this dungeon."))
                 end
             elseif route and IsAltKeyDown() then
@@ -3467,7 +3657,7 @@ local function Build()
     thumb:SetWidth(3)
     thumb:SetColorTexture(1, 1, 1, 0.3)
     if BF.SendMessageButton and BF.GroupInviteButton then
-        whisperBtn = Cover(BF.SendMessageButton, SEND_MESSAGE or "Send Message", Whisper)
+        whisperBtn = Cover(BF.SendMessageButton, SEND_MESSAGE or "Send Message", ns.ForeverRequest)
         inviteBtn = Cover(BF.GroupInviteButton, GROUP_INVITE or "Group Invite", Invite)
     end
     hooksecurefunc(sb, "SetAlpha", HoldHidden)
@@ -3521,6 +3711,7 @@ function ns.ForeverRefresh()
             frame:RegisterEvent("GROUP_ROSTER_UPDATE")
         else
             frame:UnregisterAllEvents()
+            ns.CloseGroupJournal()
             if BF.NoResultsFound then BF.NoResultsFound:SetAlpha(1) end
             wipe(dirty)
             flusher:Hide()

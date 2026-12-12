@@ -93,6 +93,18 @@ end
 
 local function Selected(button, selected)
     button.text:SetText(selected and E.HexColor(E.GetAccentColor()) .. button.label .. "|r" or button.label)
+    if not button.indicator and selected then
+        local mark = button:CreateTexture(nil, "ARTWORK")
+        mark:SetPoint("BOTTOMLEFT", 3, 1)
+        mark:SetPoint("BOTTOMRIGHT", -3, 1)
+        mark:SetHeight(2)
+        button.indicator = mark
+    end
+    if selected then
+        local r, g, b = E.GetAccentColor()
+        button.indicator:SetColorTexture(r, g, b, .85)
+    end
+    if button.indicator then button.indicator:SetShown(selected) end
 end
 
 local function Draw()
@@ -132,11 +144,17 @@ local function Draw()
         b.row = row
         b:SetShown(row ~= nil)
         if row then
-            b.nameText:SetWidth(tab == 6 and 735 or 400)
+            local texture = row.spell and C_Spell.GetSpellTexture(row.spell) or row.item and C_Item.GetItemIconByID(row.item)
+            b.icon:SetShown(texture ~= nil)
+            if texture then b.icon:SetTexture(texture) end
+            b.nameText:SetWidth(tab == 6 and 710 or 370)
             b.nameText:SetText(row.name)
             b.role:SetText(row.role and E.L(row.role) or "")
             b.key:SetText(row.link and EllesmereUI.L("Open") or row.role and ns.KeyLabel(row) or "")
         end
+    end
+    if E.UpdatePluginPager then
+        E.UpdatePluginPager(panel.prevPage, panel.nextPage, offset, visible, #filtered)
     end
     footer:SetText(#filtered == 0 and EllesmereUI.L("No matches") or
         EllesmereUI.Lf("%d-%d of %d", offset + 1, math.min(offset + visible, #filtered), #filtered))
@@ -203,11 +221,16 @@ local function Build()
     local bg = panel:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(.025, .04, .05, .98)
-    E.PP.CreateBorder(panel, .24, .26, .29, 1)
+    if E.SkinPluginWindow then
+        E.SkinPluginWindow(panel, bg)
+    else
+        E.PP.CreateBorder(panel, .24, .26, .29, 1)
+    end
     local title = Text(panel, 16, 16, 16)
     title:SetText(EllesmereUI.L("Starter"))
     if view then view:Accent(title) else title:SetTextColor(E.GetAccentColor()) end
-    status = Text(panel, 155, 18, 12)
+    status = Text(panel, 173, 18, 12)
+    status:SetWidth(394)
     Button(576, 10, 162, EllesmereUI.L("Reset dock position"), ns.ResetPosition)
     Button(744, 10, 30, "X", function() panel:Hide() end)
     for i, build in ipairs(builds) do
@@ -216,11 +239,20 @@ local function Build()
             ns.Redraw()
         end)
     end
+    local help = {
+        EllesmereUI.L("Prioritize self-sufficiency and solo questing."),
+        EllesmereUI.L("Group skills and shortcuts to target four party members."),
+        EllesmereUI.L("Dungeon skills, four party targets and skull, cross and clear markers."),
+        EllesmereUI.L("Raid skills and markers without individual party shortcuts."),
+        EllesmereUI.L("PvP skills, target focus and nearest enemy player."),
+    }
     for i, label in ipairs(modeNames) do
         activities[i] = Button(16 + (i-1)*93, 79, 88, label, function()
             draft.mode, offset = modes[i], 0
             ns.Redraw()
         end)
+        activities[i]:HookScript("OnEnter", function(b) E.ShowWidgetTooltip(b, help[i]) end)
+        activities[i]:HookScript("OnLeave", E.HideWidgetTooltip)
     end
     device = Button(496, 47, 136, devices[1], function()
         draft.device = draft.device % #devices + 1
@@ -250,9 +282,15 @@ local function Build()
         local highlight = b:CreateTexture(nil, "HIGHLIGHT")
         highlight:SetAllPoints()
         highlight:SetColorTexture(1, 1, 1, .1)
-        b.nameText = Text(b, 10, 8, 13)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(23, 23)
+        b.icon:SetPoint("LEFT", 7, 0)
+        b.icon:SetTexCoord(.07, .93, .07, .93)
+        b.nameText = Text(b, 38, 8, 13)
         b.role = Text(b, 420, 8, 12)
         b.key = Text(b, 550, 8, 12)
+        b.role:SetWidth(124)
+        b.key:SetWidth(200)
         b.key:SetTextColor(E.GetAccentColor())
         b:SetScript("OnClick", Visit)
         b:SetScript("OnEnter", function(self) ns.Tip(self, self.row) end)
@@ -268,10 +306,10 @@ local function Build()
     search:SetMaxLetters(80)
     E.PP.CreateBorder(search, .24, .26, .29, 1)
     search:SetScript("OnEscapePressed", search.ClearFocus)
-    search:SetScript("OnTextChanged", function() offset = 0; Draw() end)
+    search:SetScript("OnTextChanged", function(_, user) if user then offset = 0; Draw() end end)
     footer = Text(panel, 510, 521, 12)
-    Button(665, 513, 51, "<", function() Scroll(-visible) end)
-    Button(722, 513, 51, ">", function() Scroll(visible) end)
+    panel.prevPage = Button(665, 513, 51, "<", function() Scroll(-visible) end)
+    panel.nextPage = Button(722, 513, 51, ">", function() Scroll(visible) end)
     panel:SetScript("OnHide", function() search:ClearFocus(); E.HideWidgetTooltip() end)
     if view then view:Attach(panel) end
     E.RegisterEscapeClose(panel)
@@ -296,8 +334,8 @@ local function Open(preferred, usePreview)
     draft = not usePreview and Copy(data and (data.active or data.previous)) or Preview()
     tab, offset = preferred or 1, 0
     panel:Show()
-    ns.Redraw()
     search:SetText("")
+    ns.Redraw()
 end
 
 function E.OpenStarter(controls)
@@ -354,7 +392,7 @@ end
 E.RegisterPlugin(addon, {
     label = "Starter",
     modules = { {
-        key = "Planner", title = "Planner", pages = { "Starter" }, buildPage = BuildPage,
+        key = "Planner", title = "Starter layout", pages = { "Starter" }, buildPage = BuildPage,
         description = "Preview talent paths and reversible action layouts with /euistarter.",
     } },
 })

@@ -5,7 +5,7 @@ local npc, masks, serviceMask, areas, faction, byArea, flags
 local ids, processed, total, cachedMap, rows
 
 local function Begin()
-    if not World.HasQuestie() then return end
+    if not World.HasQuestie() or not World.RequestQuestie() then return end
     local side = UnitFactionGroup("player")
     if issecretvalue(side) or (side ~= "Alliance" and side ~= "Horde") then return end
     local db = World.Questie(addon)

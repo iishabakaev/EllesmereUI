@@ -10,6 +10,9 @@
 
 ..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_Areas.lua
 ..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_WorldData.lua
+..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_MapRevealData.lua
 QuestSources.lua
+Terrain.lua
 Canvas.lua
+Minimap.lua
 Atlas.lua

@@ -7,4 +7,5 @@
 ## Dependencies: EllesmereUI
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
 
+Lessons.lua
 EllesmereUITraining.lua

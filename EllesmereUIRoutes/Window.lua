@@ -6,6 +6,8 @@ if not (E.IS_FOREVER and E.RegisterPlugin) then return end
 local frame, search, list, steps, status, header, eta, flightButton, serviceButton
 local target, nearby, noFlight, pending, indexing, currentMap, serviceReady
 local serviceFilter
+local path
+local dock, standalone, sidebar
 local Map = C_Map
 
 local function Duration(seconds)
@@ -22,42 +24,61 @@ local function Label(owner, x, y, width, size)
     return fs
 end
 
-local function Button(x, y, w, text, click)
-    local b = CreateFrame("Button", nil, frame)
+local function Button(x, y, w, text, click, parent)
+    local b = CreateFrame("Button", nil, parent or frame)
     b:SetPoint("TOPLEFT", x, -y)
     b:SetSize(w, 26)
     local _, _, label = E.MakeStyledButton(b, text, 12, E.WB_COLOURS, click, true)
-    return label
+    return label, b
 end
+
+local icons = E.MEDIA_PATH .. "icons\\"
+local symbols = {
+    zone = icons .. "coordinates.png", instance = icons .. "overrides\\override-dungeons.png",
+    service = icons .. "eui-person.png", flight = icons .. "eui-arrow-up3.png",
+    road = icons .. "eui-arrow-long-right.png", hearth = icons .. "housing-teleport.png",
+    arrival = icons .. "eui-star-filled.png",
+}
 
 local function Paint(pane, offset)
     local n = #pane.items
     pane.offset = math.max(0, math.min(offset, n - #pane.rows))
+    if E.UpdatePluginPager then
+        E.UpdatePluginPager(pane.prev, pane.next, pane.offset, #pane.rows, n)
+    end
     for i, b in ipairs(pane.rows) do
         local row = pane.items[pane.offset + i]
         b.row = row
         b:SetShown(row ~= nil)
         if row then
-            b.name:SetText(row.title)
+            b.icon:SetTexture(symbols[row.kind or row.point.kind or "zone"] or E.DIRECTIONS_ICON)
+            b.name:SetText(pane == steps and ((pane.offset + i) .. ". " .. row.title) or row.title)
             b.detail:SetText(row.detail)
             if row.point == target or (pane == steps and pane.offset + i == 1) then
                 b.name:SetTextColor(E.GetAccentColor())
-            else b.name:SetTextColor(.94, .94, .94) end
+                b.icon:SetVertexColor(E.GetAccentColor())
+            else
+                b.name:SetTextColor(.94, .94, .94)
+                b.icon:SetVertexColor(.72, .78, .82)
+            end
         end
     end
-    pane.count:SetText(n > 0 and ("%d - %d  /  %d"):format(pane.offset + 1, math.min(n, pane.offset + #pane.rows), n) or "")
+    pane.count:SetText(n > #pane.rows and ("%d - %d  /  %d"):format(pane.offset + 1, math.min(n, pane.offset + #pane.rows), n) or "")
+    pane.empty:SetShown(n == 0)
 end
 
 local function Pane(x, width, click)
     local p = CreateFrame("Frame", nil, frame)
-    p:SetPoint("TOPLEFT", x, -102)
-    p:SetSize(width, 324)
+    local size = dock and 6 or 8
+    local bottom = dock and 251 or 336
+    p:SetPoint("TOPLEFT", x, dock and -66 or -102)
+    p:SetSize(width, size * 41 - 4)
     p.rows, p.items, p.offset = {}, {}, 0
     local function Choose(self) click(self.row.point) end
     local function Hover(self)
         E.ShowWidgetTooltip(self, self.row.title .. "\n" .. self.row.detail)
     end
-    for i = 1, 8 do
+    for i = 1, size do
         local b = CreateFrame("Button", nil, p)
         b:SetSize(width, 39)
         b:SetPoint("TOPLEFT", 0, -(i - 1) * 41)
@@ -67,20 +88,37 @@ local function Pane(x, width, click)
         local glow = b:CreateTexture(nil, "HIGHLIGHT")
         glow:SetAllPoints()
         glow:SetColorTexture(1, 1, 1, .10)
-        b.name = Label(b, 8, 4, width - 16, 13)
-        b.detail = Label(b, 8, 21, width - 16, 11)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(18, 18)
+        b.icon:SetPoint("LEFT", 7, 0)
+        b.name = Label(b, 32, 4, width - 40, 13)
+        b.detail = Label(b, 32, 21, width - 40, 11)
         b.detail:SetTextColor(.72, .78, .82)
         b:SetScript("OnEnter", Hover)
         b:SetScript("OnLeave", E.HideWidgetTooltip)
         b:SetScript("OnClick", Choose)
         p.rows[i] = b
     end
-    p.count = Label(frame, x + 5, 446, width - 100, 12)
-    Button(x + width - 78, 438, 36, "<", function() Paint(p, p.offset - 8) end)
-    Button(x + width - 36, 438, 36, ">", function() Paint(p, p.offset + 8) end)
+    p.count = Label(p, 5, bottom + 8, width - 100, 12)
+    p.empty = Label(p, 0, 5, width, 12)
+    p.empty:SetWordWrap(true)
+    p.empty:SetTextColor(.72, .78, .82)
+    p.empty:SetText(EllesmereUI.L("No matches"))
+    local _, prev = Button(width - 78, bottom, 36, "<", function() Paint(p, p.offset - size) end, p)
+    local _, nextPage = Button(width - 36, bottom, 36, ">", function() Paint(p, p.offset + size) end, p)
+    p.prev, p.next = prev, nextPage
     p:EnableMouseWheel(true)
     p:SetScript("OnMouseWheel", function(_, d) Paint(p, p.offset - d * 3) end)
     return p
+end
+
+local function Page(showSteps)
+    if not dock then return end
+    if showSteps then search:ClearFocus() end
+    for _, widget in ipairs(frame.places) do widget:SetShown(not showSteps) end
+    for _, widget in ipairs(frame.directions) do widget:SetShown(showSteps) end
+    frame.placesTab:SetAlpha(showSteps and .65 or 1)
+    frame.stepsTab:SetAlpha(showSteps and 1 or .65)
 end
 
 local function Location(p)
@@ -94,11 +132,14 @@ local function Browse(reset)
     local query = strlower(search:GetText())
     local from = nearby and player and ns.Services(player.map) or not nearby and ns.Network().destinations
     for _, p in ipairs(from or {}) do
+        if not serviceFilter and query ~= "" and not p.search then
+            p.search = strlower(p.name .. " " .. ns.Zone(p.map))
+        end
         if (serviceFilter and bit.band(p.flags, serviceFilter) ~= 0)
-            or (not serviceFilter and (query == "" or strlower(p.name .. " " .. ns.Zone(p.map)):find(query, 1, true))) then
+            or (not serviceFilter and (query == "" or p.search:find(query, 1, true))) then
             local distance = player and ns.Distance(player, p)
             local detail = Location(p)
-            if distance then detail = ("~%d yd    "):format(distance) .. detail end
+            if distance then detail = EllesmereUI.Lf("~%d yd", distance) .. "    " .. detail end
             local name = p.name
             if p.kind == "flight" then
                 name = (p.unknown and EllesmereUI.L("Undiscovered") or EllesmereUI.L("Flight")) .. " - " .. name
@@ -112,7 +153,6 @@ local function Browse(reset)
         return a.title < b.title
     end)
     Paint(list, reset and 0 or list.offset)
-    if #items == 0 then list.count:SetText(EllesmereUI.L("No matches")) end
 end
 
 local function Track(p)
@@ -147,14 +187,18 @@ end
 
 local function Plan()
     local start = ns.Player()
+    path = nil
     currentMap = start and start.map
     local items = steps.items
     wipe(items)
     header:SetText(target and target.name or EllesmereUI.L("Choose a destination"))
     eta:SetText("")
+    steps.empty:SetText("")
     if not start then
         status:SetText(EllesmereUI.L("Position unavailable. Leave the instance or try Replan."))
     elseif not target then
+        steps.empty:SetText(dock and EllesmereUI.L("Choose a destination")
+            or EllesmereUI.L("Select a place on the left to preview the route. Only clicking a step changes your map pin."))
         status:SetText(EllesmereUI.L("Search zones, entrances and flights, or use your map pin."))
     else
         local ghost = UnitIsGhost("player")
@@ -163,6 +207,7 @@ local function Plan()
         if not route then
             status:SetText(EllesmereUI.L("No connected route. Check the destination or try flights."))
         else
+            path = route
             local walk = 0
             for _, edge in ipairs(route) do
                 if edge.kind == "walk" then
@@ -173,6 +218,7 @@ local function Plan()
                     local departure = hearth and EllesmereUI.L("Use your Hearthstone manually") or Location(edge.from)
                     if edge.kind == "flight" then departure = edge.from.name .. "   " .. departure end
                     items[#items + 1] = {
+                        kind = edge.kind,
                         title = E.L(modes[edge.kind]) .. "  -  " .. dest,
                         detail = departure .. "    ~" .. Duration(walk + edge.seconds),
                         point = hearth and edge.to or edge.from,
@@ -180,7 +226,7 @@ local function Plan()
                     walk = 0
                 end
             end
-            items[#items + 1] = { point = target, title = EllesmereUI.Lf("Arrive at %s", target.name),
+            items[#items + 1] = { point = target, kind = "arrival", title = EllesmereUI.Lf("Arrive at %s", target.name),
                 detail = Location(target) .. "    ~" .. Duration(walk) }
             eta:SetText("~" .. Duration(total))
             status:SetText(total < 4 and EllesmereUI.L("Near destination.") or
@@ -188,6 +234,19 @@ local function Plan()
         end
     end
     Paint(steps, 0)
+    if ns.UpdateNavigation then ns.UpdateNavigation(items, path) end
+    if dock and frame:IsShown() then ns.PreviewRoute(items, path) end
+end
+
+local function Navigate(show)
+    if not steps.items[1] then
+        status:SetText(EllesmereUI.L("Choose a destination"))
+        return false
+    end
+    if ns.StartNavigation(steps.items, path, Plan, show) then
+        frame:Hide()
+        return true
+    end
 end
 
 local function Follow()
@@ -213,11 +272,13 @@ local function Choose(p, message)
         return false
     end
     CancelIndexing()
+    if ns.StopNavigation then ns.StopNavigation() end
     target = candidate
     Follow()
     search:ClearFocus()
     Paint(list, list.offset)
     Plan()
+    Page(true)
     return true
 end
 
@@ -256,6 +317,7 @@ local function ServiceMode(value, key)
 end
 
 local function Nearby(key)
+    Page(false)
     if nearby and not key then return ServiceMode(false) end
     if serviceReady then return ServiceMode(true, key) end
     if indexing then indexing.key = key; return end
@@ -309,16 +371,29 @@ end
 
 local function FlightMode()
     if not E._FlightTimerRoutes then
-        flightButton:SetText(EllesmereUI.L("No flight data"))
+        flightButton:SetText(dock and EllesmereUI.L("Flights off") or EllesmereUI.L("No flight data"))
     else
         flightButton:SetText(noFlight and EllesmereUI.L("Flights off") or EllesmereUI.L("Flights on"))
     end
 end
 
-local function Build()
-    frame = CreateFrame("Frame", nil, UIParent)
-    frame:Hide()
-    frame:SetSize(750, 506)
+local function ToggleFlights()
+    if not E._FlightTimerRoutes then
+        status:SetText(EllesmereUI.L("Enable Forever Essentials to plan flights."))
+        return
+    end
+    noFlight = not noFlight
+    FlightMode()
+    Plan()
+end
+
+local function StopGuide()
+    ns.StopNavigation()
+    status:SetText(EllesmereUI.L("Navigation stopped."))
+end
+
+local function BuildWindow()
+    frame:SetSize(750, 542)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
     frame:SetClampedToScreen(true)
@@ -330,33 +405,74 @@ local function Build()
     local bg = frame:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(.035, .045, .055, .98)
-    E.PP.CreateBorder(frame, .25, .28, .3, 1)
+    if E.SkinPluginWindow then
+        E.SkinPluginWindow(frame, bg)
+    else
+        E.PP.CreateBorder(frame, .25, .28, .3, 1)
+    end
     local title = Label(frame, 16, 15, 140, 17)
     title:SetText(EllesmereUI.L("Routes"))
     if view then view:Accent(title) else title:SetTextColor(E.GetAccentColor()) end
     Button(156, 11, 94, "Map pin", Pin)
     Button(256, 11, 98, "Quest", Quest)
     Button(360, 11, 88, "Corpse", Corpse)
-    flightButton = Button(454, 11, 118, "Flights on", function()
-        if not E._FlightTimerRoutes then
-            status:SetText(EllesmereUI.L("Enable Forever Essentials to plan flights."))
-            return
-        end
-        noFlight = not noFlight
-        FlightMode()
-        Plan()
-    end)
+    flightButton = Button(454, 11, 118, "Flights on", ToggleFlights)
     Button(578, 11, 100, "Replan", Replan)
     Button(690, 11, 44, "X", function() frame:Hide() end)
+    serviceButton = Button(232, 59, 98, "Nearby", Nearby)
+    header = Label(frame, 348, 64, 305, 14)
+    eta = Label(frame, 658, 64, 76, 14)
+    status = Label(frame, 16, 478, 718, 12)
+    list, steps = Pane(16, 314, Choose), Pane(348, 386, Track)
+    if ns.StartNavigation then
+        Button(16, 502, 178, "Start navigation", function() Navigate(false) end)
+        Button(202, 502, 178, "Route on map", function() Navigate(true) end)
+        Button(388, 502, 170, "Stop navigation", StopGuide)
+        Button(566, 502, 168, "Save inn", function() RememberHome(false) end)
+    end
+end
+
+local function BuildSidebar()
+    frame:SetAllPoints()
+    local _, placesTab = Button(0, 0, 120, "Places", function() Page(false) end)
+    local _, stepsTab = Button(126, 0, 120, "Steps", function() Page(true) end)
+    frame.placesTab, frame.stepsTab = placesTab, stepsTab
+    local nearbyButton
+    serviceButton, nearbyButton = Button(154, 33, 92, "Nearby", Nearby)
+    header = Label(frame, 3, 39, 177, 13)
+    eta = Label(frame, 182, 39, 64, 13)
+    status = Label(frame, -630, 422, 874, 12)
+    list, steps = Pane(0, 246, Choose), Pane(0, 246, Track)
+    frame.places = { search, nearbyButton, list }
+    frame.directions = { header, eta, steps }
+    local function Action(group, x, y, w, text, click)
+        local label, b = Button(x, y, w, text, click)
+        group[#group + 1] = b
+        return label
+    end
+    Action(frame.places, 0, 351, 92, "Map pin", Pin)
+    Action(frame.places, 98, 351, 80, "Quest", Quest)
+    Action(frame.places, 184, 351, 62, "Corpse", Corpse)
+    flightButton = Action(frame.places, 0, 384, 108, "Flights on", ToggleFlights)
+    Action(frame.places, 114, 384, 132, "Save inn", function() RememberHome(false) end)
+    Action(frame.directions, 0, 351, 153, "Start navigation", function() Navigate(false) end)
+    Action(frame.directions, 159, 351, 87, "Map", function() Navigate(true) end)
+    Action(frame.directions, 0, 384, 120, "Stop", StopGuide)
+    Action(frame.directions, 126, 384, 120, "Replan", Replan)
+end
+
+local function Build()
+    frame = CreateFrame("Frame", nil, dock or UIParent)
+    frame:Hide()
     search = CreateFrame("EditBox", nil, frame)
-    search:SetPoint("TOPLEFT", 16, -58)
-    search:SetSize(206, 28)
+    search:SetPoint("TOPLEFT", dock and 0 or 16, dock and -32 or -58)
+    search:SetSize(dock and 148 or 206, 28)
     if view then view:Font(search, 13) else search:SetFont(E.GetFontPath(), 13, "") end
     search:SetTextInsets(7, 7, 0, 0)
     search:SetAutoFocus(false)
     search:SetMaxLetters(80)
     E.PP.CreateBorder(search, .26, .29, .31, 1)
-    local hint = Label(search, 7, 6, 190, 12)
+    local hint = Label(search, 7, 6, dock and 134 or 190, 12)
     hint:SetText(EllesmereUI.L("Search places"))
     hint:SetTextColor(.65, .71, .76)
     search:SetScript("OnTextChanged", function(self, user)
@@ -369,12 +485,8 @@ local function Build()
     end)
     search:SetScript("OnEscapePressed", search.ClearFocus)
     search:SetScript("OnEnterPressed", search.ClearFocus)
-    serviceButton = Button(232, 59, 98, "Nearby", Nearby)
-    header = Label(frame, 348, 64, 305, 14)
-    eta = Label(frame, 658, 64, 76, 14)
+    if dock then BuildSidebar() else BuildWindow() end
     eta:SetTextColor(E.GetAccentColor())
-    status = Label(frame, 16, 478, 718, 12)
-    list, steps = Pane(16, 314, Choose), Pane(348, 386, Track)
     frame:SetScript("OnEvent", function(_, event)
         if pending then
             if event == "TAXI_NODE_STATUS_CHANGED" then pending.taxi = true end
@@ -399,21 +511,41 @@ local function Build()
         search:ClearFocus()
         search:SetText("")
         E.HideWidgetTooltip()
+        if dock then
+            ns.PreviewRoute()
+            dock:Close()
+        end
     end)
-    if view then view:Attach(frame) end
-    E.RegisterEscapeClose(frame)
+    if not dock then
+        if view then view:Attach(frame) end
+        E.RegisterEscapeClose(frame)
+    end
+    frame.controls = { search, list, steps, status, header, eta, flightButton, serviceButton }
+    if dock then sidebar = frame else standalone = frame end
+end
+
+function E.CloseTravelPlanner()
+    if frame and frame:IsShown() then frame:Hide() end
 end
 
 local function Open(command)
-    if not frame then Build() end
+    local host = E.AtlasTravelHost and E.AtlasTravelHost()
+    if not frame or dock ~= host then
+        E.CloseTravelPlanner()
+        dock = host
+        if dock then frame = sidebar else frame = standalone end
+        if not frame then Build() end
+        search, list, steps, status, header, eta, flightButton, serviceButton = unpack(frame.controls)
+    end
     if not frame:IsShown() then
-        if view then noFlight = view:Prefs().avoidFlights end
-        frame:SetScale(math.min(1, UIParent:GetWidth() / 770, UIParent:GetHeight() / 526))
+        if view and not (ns.Navigating and ns.Navigating()) then noFlight = view:Prefs().avoidFlights end
+        if not dock then frame:SetScale(math.min(1, UIParent:GetWidth() / 770, UIParent:GetHeight() / 562)) end
         frame:Show()
         ns.Network(true)
         FlightMode()
         ServiceMode(false)
         Plan()
+        Page(target ~= nil)
         frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
         frame:RegisterEvent("PLAYER_ENTERING_WORLD")
         frame:RegisterEvent("PLAYER_UNGHOST")
@@ -425,6 +557,8 @@ local function Open(command)
     elseif command == "corpse" then Corpse()
     elseif command == "home" then RememberHome(false)
     elseif command == "forget" then RememberHome(true)
+    elseif command == "go" then Navigate(false)
+    elseif command == "map" then Navigate(true)
     elseif command == "nearby" then
         if not nearby then Nearby() end
     elseif command and command ~= "" then
@@ -433,6 +567,12 @@ local function Open(command)
         Choose(id and x and y and ns.Point(id, x / 100, y / 100),
             EllesmereUI.L("/euiroute pin | quest | corpse | nearby | home | forget | mapID x y"))
     end
+end
+
+function E.StartAtlasRoute(map, x, y, name)
+    if InCombatLockdown() then return false end
+    if not E.PlanTravelRoute(map, x, y, name) then return false end
+    return Navigate(false)
 end
 
 -- The same normalized coordinates as C_Map. Only a step click places a pin.
@@ -447,9 +587,8 @@ function E.OpenTravelPlanner()
     frame:Raise()
 end
 
--- A closed planner is no longer replanning. Do not advertise a stale step.
 function E.GetTravelGuidance()
-    local step = frame and frame:IsShown() and steps.items[1]
+    local step = frame and (frame:IsShown() or (ns.Navigating and ns.Navigating())) and steps.items[1]
     if step then return step.title .. "\n" .. step.detail end
 end
 
@@ -474,15 +613,19 @@ end
 
 SLASH_ELLESMEREUIROUTES1 = "/euiroute"
 SlashCmdList.ELLESMEREUIROUTES = function(msg)
-    if msg == "" and frame and frame:IsShown() then frame:Hide() else Open(msg) end
+    if msg == "stop" and ns.StopNavigation then ns.StopNavigation()
+    elseif msg == "" and frame and frame:IsShown() then frame:Hide() else Open(msg) end
 end
 
 if E.NewPluginWindow then
     view = E.NewPluginWindow(addon, "Travel", "Travel", "Routes",
-        { avoidFlights=false, ignoreHome=false }, function(key)
+        { avoidFlights=false, ignoreHome=false, arrowPosition="" }, function(key)
         if not key or key == "avoidFlights" then noFlight = view:Prefs().avoidFlights end
+        if not key and ns.PlaceArrow then ns.PlaceArrow() end
         if frame and frame:IsShown() then FlightMode(); Plan() end
     end)
+    ns.Window = view
+    if view and E.RegisterSyncExclusions then E.RegisterSyncExclusions(view.db.folder, { "arrowPosition" }) end
 end
 
 E.RegisterPlugin(addon, {

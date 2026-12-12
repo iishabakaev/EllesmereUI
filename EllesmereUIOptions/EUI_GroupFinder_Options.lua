@@ -288,6 +288,22 @@ initFrame:SetScript("OnEvent", function(self)
               getValue = function() return Shown("dungeonLinks") end,
               setValue = function(v) SetShown("dungeonLinks", v) end } or EUI.BlankRowCfg())
         y = y - h
+        _, h = W:DualRow(parent, y,
+            { type = "toggle", text = "Preview Group Requests",
+              tooltip = "Edit a whisper to the leader before copying it. Repeated drafts for the same leader need confirmation. Nothing is sent automatically.",
+              getValue = function() return Shown("requestPreview") end,
+              setValue = function(v) SetShown("requestPreview", v) end },
+            EUI.JournalWantedCount and {
+              type = "dropdown", text = "Journal Wishlist Groups",
+              tooltip = "Mark dungeon groups with known wishlist drops. Priority preserves the original order within each section. Your own listing stays visible.",
+              values = { off = "Off", first = "Wishlist First", only = "Wishlist Only" },
+              order = { "off", "first", "only" },
+              getValue = function() return ns.Cfg().wishlistGroups or "off" end,
+              setValue = function(v)
+                  ns.Cfg().wishlistGroups = v
+                  EUI.RefreshGroupFinderWishlist(true)
+              end } or EUI.BlankRowCfg())
+        y = y - h
 
         _, h = W:SectionHeader(parent, "DISPLAY", y); y = y - h
         local function Ours() return ns.OwnListGet("roleIcons") == "ellesmere" end

@@ -822,6 +822,7 @@ if EUI.IS_FOREVER then
     end
 
     function ns.SyncPluginIcons()
+        if ns.SyncItemTips then ns.SyncItemTips() end
         local p = BP()
         journal = p.bagJournalStars and EUI.IsJournalWanted
         market = p.bagMarketUpgrades and EUI.MarketBagGain

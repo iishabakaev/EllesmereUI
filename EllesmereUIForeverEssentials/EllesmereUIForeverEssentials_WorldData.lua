@@ -107,12 +107,40 @@ end
 local makeAreas = ns.Areas
 local db, areas, ids, processed, buckets, dungeons
 function World.HasQuestie()
-    return E.IS_FOREVER and type(GetLibQuestieDB) == "function"
+    return E.IS_FOREVER and (type(GetLibQuestieDB) == "function"
+        or (C_AddOns and C_AddOns.DoesAddOnExist and C_AddOns.DoesAddOnExist("QuestieDB")))
 end
 
 function World.Questie(addon)
-    if not db and World.HasQuestie() then db = GetLibQuestieDB(6, addon) end
+    if not db and E.IS_FOREVER and type(GetLibQuestieDB) == "function" then db = GetLibQuestieDB(6, addon) end
     return db
+end
+
+-- Only an explicit source or service button may ask to enable the addon.
+function World.RequestQuestie()
+    if type(GetLibQuestieDB) == "function" then return true end
+    if not World.HasQuestie() then
+        E.Print(EllesmereUI.L("Install QuestieDB with API contract 6 for extra locations."))
+        return false
+    end
+    if InCombatLockdown() then
+        E.Print(EllesmereUI.L("Load QuestieDB outside combat."))
+        return false
+    end
+    local guid = UnitGUID("player")
+    if guid and C_AddOns.GetAddOnEnableState("QuestieDB", guid) == Enum.AddOnEnableState.None then
+        E:ShowConfirmPopup({
+            title = "QuestieDB",
+            message = EllesmereUI.L("QuestieDB is installed but disabled. Enable it for this character and reload the interface?"),
+            confirmText = "Enable & Reload", cancelText = "Cancel", reload = true,
+            onConfirm = function() C_AddOns.EnableAddOn("QuestieDB", guid) end,
+        })
+        return false
+    end
+    if C_AddOns.IsAddOnLoadOnDemand("QuestieDB") then C_AddOns.LoadAddOn("QuestieDB") end
+    if type(GetLibQuestieDB) == "function" then return true end
+    E.Print(EllesmereUI.L("QuestieDB did not load. Check the AddOns list and reload the interface."))
+    return false
 end
 
 function World.Areas()
@@ -137,8 +165,9 @@ function World.Points(entity, id, area)
 end
 
 -- AreaTable and Map, WoW Forever 1.60.1.71346. Quest zones use area IDs.
-local function DungeonAreas()
+function World.DungeonAreas()
     return {
+        [133] = 90, [978] = 209, [1517] = 70, [1717] = 47,
         [209] = 33, [491] = 47, [717] = 34, [718] = 43, [719] = 48, [721] = 90,
         [722] = 129, [796] = 189, [1176] = 209, [1337] = 70, [1417] = 109,
         [1477] = 109, [1581] = 36, [1583] = 229, [1584] = 230, [2017] = 329,
@@ -162,7 +191,7 @@ function World.IndexQuests()
         processed, buckets, dungeons = 0, {}, {}
         for _, area in pairs(World.Areas()) do buckets[area] = {} end
         -- Several dungeon areas can map to the same instance. Share one list.
-        for area, instance in pairs(DungeonAreas()) do
+        for area, instance in pairs(World.DungeonAreas()) do
             local bucket = dungeons[instance] or {}
             dungeons[instance], buckets[area] = bucket, bucket
         end

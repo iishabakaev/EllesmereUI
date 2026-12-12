@@ -111,7 +111,11 @@ local function Build()
     local bg = dock:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(.025, .04, .05, .96)
-    E.PP.CreateBorder(dock, .24, .26, .29, 1)
+    if E.SkinPluginWindow then
+        E.SkinPluginWindow(dock, bg, 26)
+    else
+        E.PP.CreateBorder(dock, .24, .26, .29, 1)
+    end
     title = dock:CreateFontString(nil, "OVERLAY")
     E.ApplyModuleFont(title, nil, 12, "essentials")
     title:SetPoint("TOPLEFT", 9, -8)

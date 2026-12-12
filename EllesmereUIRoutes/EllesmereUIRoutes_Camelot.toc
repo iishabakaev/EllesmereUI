@@ -13,4 +13,5 @@
 ..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_WorldData.lua
 Services.lua
 Planner.lua
+Navigation.lua
 Window.lua

@@ -70,13 +70,14 @@ local function Locations(area, id, targets, kind, add)
     end
 end
 
-function ns.Collect(map, useDB, add)
+function ns.Collect(map, useDB, add, activeOnly)
     local area = useDB and areas and areas[map]
     local q = area and db.Quest
     World.Blizzard.MapQuests(map, add, q and function(id, done)
         if done then Locations(area, id, q.finishedBy(id), "?", add)
         else Locations(area, id, q.objectives(id), "*", add) end
     end)
+    if activeOnly then return end
     local starts = area and World.QuestsInArea(area)
     if not starts then return end
     local _, _, raceID = UnitRace("player")

@@ -12,25 +12,89 @@ function M.Settings()
     return M.view and M.view:Prefs() or Storage()
 end
 
-function M.Shopping()
-    local db = Storage()
-    local key = E.RealmGroupName() or GetRealmName()
+-- Retail uses the realm, Forever the ruleset. Never fall back to another
+-- faction's data while the game is still resolving our character.
+local function MarketKey()
+    local key = E.RealmGroupName()
+    if issecretvalue(key) or not key or key == "" then return end
     if E.IS_FOREVER then
         local side = UnitFactionGroup("player")
         if issecretvalue(side) or (side ~= "Horde" and side ~= "Alliance") then return end
         key = key .. ":" .. side
     end
+    return key
+end
+
+function M.Shopping()
+    local key = MarketKey()
+    if not key then return end
+    local db = Storage()
     db.markets = db.markets or {}
     db.markets[key] = db.markets[key] or {}
     return db.markets[key]
 end
 
+local function Fresh(stamp)
+    if not stamp then return false end
+    local age = time() - stamp
+    return age >= 0 and age < (M.Settings().cacheHours or 12) * 3600
+end
+
+function M.SetCache(enabled)
+    M.Settings().saveScan = enabled
+    local db, key = Storage(), MarketKey()
+    if not enabled and db.scans and key then db.scans[key] = nil end
+    if enabled and key and M.scanKey == key and M.scan and Fresh(M.scanTime) then
+        db.scans = db.scans or {}
+        db.scans[key] = { time = M.scanTime, offers = M.scan }
+    end
+end
+
+function M.CachedScan()
+    local key = MarketKey()
+    if not key then return end
+    if M.scan and M.scanKey == key and Fresh(M.scanTime) then return M.scan, M.scanTime end
+    if not M.Settings().saveScan then return end
+    local db = Storage()
+    local scan = db.scans and db.scans[key]
+    if scan then
+        if Fresh(scan.time) then return scan.offers, scan.time end
+        db.scans[key] = nil
+    end
+end
+
+function M.Quote(id)
+    local key = MarketKey()
+    if not key then return end
+    local recent = M.resultsKey == key and M.results and M.results[id]
+    if recent and Fresh(recent.time) then return recent end
+    local scan = M.CachedScan()
+    return scan and scan[id]
+end
+
 local function Remember(entry, offer)
     if offer.name then entry.name = offer.name end
+    if not offer.price or not offer.time or (entry.time and entry.time > offer.time) then return end
     if entry.time ~= offer.time or entry.price ~= offer.price then
-        if entry.price ~= offer.price then entry.previous = entry.price end
+        if entry.price and entry.price ~= offer.price then
+            entry.previous = entry.price
+            local history = entry.history or {}
+            entry.history = history
+            table.insert(history, 1, { price = entry.price, time = entry.time })
+            history[9] = nil
+        end
         entry.price, entry.time = offer.price, offer.time
     end
+end
+
+function M.SetQuantity(offer, count)
+    local list = M.Shopping()
+    if not list or not count or count < 1 or count > 9999 or count ~= math.floor(count) then return false end
+    local entry = list[offer.id] or { id = offer.id }
+    entry.wanted = count
+    list[offer.id] = entry
+    Remember(entry, offer)
+    return true
 end
 
 function M.ToggleItem(offer)
@@ -39,9 +103,7 @@ function M.ToggleItem(offer)
     if list[offer.id] then
         list[offer.id] = nil
     else
-        local entry = { id = offer.id, name = offer.name }
-        list[offer.id] = entry
-        Remember(entry, offer)
+        return M.SetQuantity(offer, 1)
     end
     return true
 end
@@ -54,43 +116,67 @@ local function UpdateList(offers)
     end
 end
 
-local prices, scanTime, hooked
+local prices, scanTime, sharedAt, sharedKey, hooked
+local function SharedQuote(id)
+    if prices and Fresh(sharedAt) and sharedKey and sharedKey == MarketKey() then
+        return prices[id], scanTime, M.Settings().bagPrices
+    end
+    if M.Settings().saveScan and M.Settings().sharePrices then
+        local scan, stamp = M.CachedScan()
+        if scan and scan[id] then return scan[id].price, date("%d %b %H:%M", stamp), M.Settings().bagPrices end
+    end
+end
 local function BagPrice(tooltip, data)
-    if not prices or not M.Settings().bagPrices or tooltip ~= GameTooltip then return end
+    if not M.Settings().bagPrices or tooltip ~= GameTooltip then return end
     if issecretvalue(data) or not data or issecretvalue(data.id) or not data.id or tooltip:IsForbidden() then return end
-    local price = prices[data.id]
+    local price, when = SharedQuote(data.id)
     if not price then return end
     local info = tooltip:GetPrimaryTooltipInfo()
     if not info or issecretvalue(info.getterName) then return end
     if info.getterName ~= "GetBagItem" and info.getterName ~= "GetInventoryItem" then return end
-    tooltip:AddLine(EllesmereUI.Lf("Market per item (%s): %s", scanTime, C_CurrencyInfo.GetCoinTextureString(price)), E.GetAccentColor())
+    tooltip:AddLine(EllesmereUI.Lf("Market per item (%s): %s", when, C_CurrencyInfo.GetCoinTextureString(price)), E.GetAccentColor())
 end
 
 local function EnableTooltip()
-    if hooked or not prices or not M.Settings().bagPrices then return end
+    if hooked or not M.Settings().bagPrices or not M.Settings().sharePrices then return end
+    if not prices and not M.Settings().saveScan then return end
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, BagPrice)
     hooked = true
 end
 
 local function Publish(snapshot, now)
     prices, scanTime = snapshot, snapshot and date("%d %b %H:%M", now)
+    sharedAt, sharedKey = now, snapshot and MarketKey()
     EnableTooltip()
     if E._JunkItems and E._JunkItems.MarketUpdated then E._JunkItems.MarketUpdated() end
 end
 
 if E.IS_FOREVER then
+    M.EnablePriceTooltip = EnableTooltip
     function M.BagPrices(enabled)
         M.Settings().bagPrices = enabled
         EnableTooltip()
     end
     function E.MarketUnitPrice(link)
-        if prices then return prices[C_Item.GetItemInfoInstant(link)] end
+        if not M.Settings().sharePrices then return end
+        local id = C_Item.GetItemInfoInstant(link)
+        if prices and Fresh(sharedAt) and sharedKey and sharedKey == MarketKey() then
+            return prices[id]
+        end
+        if M.Settings().saveScan then
+            local scan = M.CachedScan()
+            if scan and scan[id] then return scan[id].price end
+        end
+    end
+    function E.MarketBagQuote(id)
+        return SharedQuote(id)
     end
     function E.MarketSharesPrices()
         return M.Settings().sharePrices == true
     end
     function M.RefreshSharing()
         if not E.MarketSharesPrices() then Publish(nil) else EnableTooltip() end
+        if M.SyncReward then M.SyncReward() end
         if E.RefreshBagPluginItems then E.RefreshBagPluginItems() end
     end
     function M.SharePrices(enabled)
@@ -113,7 +199,10 @@ local function Begin(tab)
         M.Status(EllesmereUI.L("Open the auction house first."))
         return false
     end
-    if M.running or M.checking or M.browsing or not AH.IsThrottledMessageSystemReady() then
+    -- The Forever sell queue can be busy while normal browse is available.
+    -- Match the native browse tab. Only one manual request can be pending.
+    local busy = not (E.IS_FOREVER and tab == "Search") and not AH.IsThrottledMessageSystemReady()
+    if M.running or M.checking or M.browsing or busy then
         M.Status(EllesmereUI.L("Auction house busy. Try again."))
         return false
     end
@@ -122,7 +211,9 @@ local function Begin(tab)
     token = C_Timer.NewTimer(tab == "Upgrades" and 60 or 20, function()
         if timeout ~= token then return end
         timeout = nil
+        local query = M.browsing and M.browsing.query
         M.running, M.checking, M.browsing = nil, nil, nil
+        if query and M.focus == tab and M.CachedScan() then return M.SearchCache(query, true) end
         if M.focus == tab then M.Status(EllesmereUI.L("No auction response. Try again.")) end
     end)
     timeout = token
@@ -131,12 +222,15 @@ end
 
 function M.Cheaper(a, b)
     if a.price == b.price then return a.id < b.id end
+    if not a.price then return false end
+    if not b.price then return true end
     return a.price < b.price
 end
 
 local function DisplayResults(offers, sorted, partial)
     UpdateList(offers)
-    M.results, M.sorted, M.partial = offers, sorted, partial
+    M.results, M.sorted, M.partial, M.resultsKey = offers, sorted, partial, MarketKey()
+    M.localResults = nil
     if M.focus == "Shopping" then
         M.ShowTab("Shopping", nil, nil, true)
     elseif M.focus == "Search" or M.focus == "Upgrades" and M.scan == offers then
@@ -146,10 +240,20 @@ end
 
 function M.Search(text)
     if text == "" then return M.Status(EllesmereUI.L("Enter an item name or use Full scan.")) end
+    if not AtAuction() then return M.SearchCache(text) end
     if not Begin("Search") then return end
-    M.browsing = {}
+    M.browsing = { query = text }
     M.Status(EllesmereUI.L("Searching..."))
-    AH.SendBrowseQuery({ searchString = text, sorts = {} })
+    local q = Enum.AuctionHouseFilter
+    AH.SendBrowseQuery({
+        searchString = text, minLevel = 0, maxLevel = 0,
+        filters = { q.PoorQuality, q.CommonQuality, q.UncommonQuality, q.RareQuality,
+            q.EpicQuality, q.LegendaryQuality, q.ArtifactQuality },
+        sorts = {
+            { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false },
+            { sortOrder = Enum.AuctionHouseSortOrder.Name, reverseSort = false },
+        },
+    })
 end
 
 -- Blizzard shares one browse stream. Read a single snapshot per requested search.
@@ -162,13 +266,13 @@ function M.QueueBrowse()
     end)
 end
 
-function M.Browse()
-    if not M.browsing then return end
+function M.Browse(snapshot)
+    if not M.browsing and not snapshot then return end
     StopWaiting()
     M.browsing = nil
     if not AtAuction() then return end
     local offers, now = {}, time()
-    for _, result in ipairs(AH.GetBrowseResults()) do
+    for _, result in ipairs(snapshot or AH.GetBrowseResults()) do
         local key, price = result.itemKey, result.minPrice
         local id = key.itemID
         if id > 0 and (key.battlePetSpeciesID or 0) == 0 and price > 0 and (not offers[id] or price < offers[id].price) then
@@ -221,10 +325,16 @@ local slots = {
     INVTYPE_RANGEDRIGHT = E.IS_FOREVER and 18 or 16, INVTYPE_THROWN = 18, INVTYPE_RELIC = 18,
 }
 
-local function Score(link, metric)
+local function Score(link, metric, slot)
     if not link then return 0 end
     if metric == "level" then return C_Item.GetDetailedItemLevelInfo(link) end
     local stats = C_Item.GetItemStats(link)
+    if stats and E.ItemScores and metric:sub(1, 4) == "tree" then
+        local scores = E.ItemScores()
+        local w = scores and scores.weights[tonumber(metric:sub(5))]
+        if w then return scores.Score(stats, w, slot) end
+        return
+    end
     if stats then return stats[metric] or 0 end
 end
 
@@ -232,7 +342,7 @@ local function Baseline(metric)
     local gear = {}
     for slot = 1, 18 do
         local link = GetInventoryItemLink("player", slot)
-        gear[slot] = Score(link, metric)
+        gear[slot] = Score(link, metric, slot)
         if slot == 16 and link then gear.twoHand = select(4, C_Item.GetItemInfoInstant(link)) == "INVTYPE_2HWEAPON" end
         if slot == 17 then gear.offHand = link end
     end
@@ -251,9 +361,9 @@ local function Upgrade(gear, db, metric, link)
     if slot == 17 and gear.twoHand then return end
     if slot == 16 and (loc == "INVTYPE_2HWEAPON") ~= (gear.twoHand or false)
         and (gear.twoHand or gear.offHand) then return end
-    local score = Score(link, metric)
+    local score = Score(link, metric, slot)
     if not score or score <= gear[slot] then return end
-    local gain = score - gear[slot]
+    local gain = math.floor((score - gear[slot]) * 100 + .5) / 100
     if gain < (db.minimum or 1) then return end
     return slot, gain
 end
@@ -348,7 +458,7 @@ end
 function M.ReadScan()
     if M.running ~= "waiting" then return end
     StopWaiting()
-    local count, now = AH.GetNumReplicateItems(), time()
+    local count, now, key = AH.GetNumReplicateItems(), time(), MarketKey()
     local settings = M.Settings()
     local db = { ranking = settings.ranking, minimum = settings.minimum }
     local metric = settings.metric or "level"
@@ -358,9 +468,12 @@ function M.ReadScan()
     local index, rows = 0, {}
     local function Finish(sorted)
         M.running = nil
+        if key ~= MarketKey() then return end
         for _, winner in pairs(winners) do winner.name = offers[winner.id].name end
         if snapshot and E.MarketSharesPrices() then Publish(snapshot, now) end
         M.scan, M.upgrades, M.metric = offers, winners, metric
+        M.scanKey, M.scanTime = key, now
+        if M.Settings().saveScan then M.SetCache(true) end
         DisplayResults(offers, sorted)
     end
 
@@ -398,4 +511,73 @@ function M.ReadScan()
     end
     M.running = offers
     Batch()
+end
+
+-- Local queries never contact an auctioneer. A numeric ID also works before
+-- the first scan, including when Blizzard has not yet supplied the name.
+function M.SearchCache(text, timedOut)
+    local id = tonumber(text:match("^#?(%d+)$"))
+    if id and id > 0 and id <= 2147483647 then return E.OpenMarketItem(id) end
+    if M.running or M.checking or M.browsing then return M.Status(EllesmereUI.L("Auction house busy. Try again.")) end
+    local source, stamp = M.CachedScan()
+    if not source then
+        M.ShowTab("Search", nil, true)
+        return M.Status(EllesmereUI.L("No recent scan. Enter an item ID or scan at an auctioneer."))
+    end
+    local token, rows, needle, key = {}, {}, strlower(text)
+    M.running, M.focus = token, "Search"
+    M.Status(EllesmereUI.L("Searching..."))
+    local function Done(sorted)
+        M.running = nil
+        if M.focus ~= "Search" then return end
+        M.sorted, M.localResults, M.partial = sorted, stamp, nil
+        M.ShowTab("Search")
+        if timedOut then
+            M.Status(EllesmereUI.Lf("Auction timed out. %d cached results from %s.", #sorted, date("%d %b %H:%M", stamp)))
+        end
+    end
+    local function Batch()
+        if M.running ~= token then return end
+        for i = 1, 300 do
+            local offer
+            key, offer = next(source, key)
+            if not key then return SortScan(token, rows, Done) end
+            if offer.name and strlower(offer.name):find(needle, 1, true) then rows[#rows + 1] = offer end
+        end
+        C_Timer.After(0, Batch)
+    end
+    Batch()
+end
+
+-- One row per physical stack. The exact link determines its vendor value,
+-- while a scan's lowest unit buyout combines variants with the same item ID.
+function M.BagItems()
+    local rows = {}
+    if InCombatLockdown() then return rows end
+    local scan = M.CachedScan()
+    local key = MarketKey()
+    local results = key and M.resultsKey == key and M.results
+    local last = E.IS_FOREVER and NUM_BAG_SLOTS or (Enum.BagIndex.ReagentBag or NUM_BAG_SLOTS)
+    for bag = 0, last do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) do
+            local item = C_Container.GetContainerItemInfo(bag, slot)
+            if item and not issecretvalue(item.itemID) and item.itemID and not issecretvalue(item.hyperlink)
+                and item.hyperlink and not issecretvalue(item.stackCount) and not issecretvalue(item.isBound)
+                and not issecretvalue(item.hasNoValue) then
+                local id, link = item.itemID, item.hyperlink
+                local vendor = select(11, C_Item.GetItemInfo(link))
+                local quote = results and results[id]
+                if not quote or not Fresh(quote.time) then quote = scan and scan[id] end
+                local q = C_Container.GetContainerItemQuestInfo(bag, slot)
+                local keep = q and (q.isQuestItem or q.questID)
+                if item.isBound or keep then quote = nil end
+                if item.hasNoValue or issecretvalue(vendor) or vendor == 0 then vendor = nil end
+                rows[#rows + 1] = {
+                    id = id, link = link, stack = item.stackCount or 1, vendor = vendor, keep = keep,
+                    bound = item.isBound, price = quote and quote.price, time = quote and quote.time,
+                }
+            end
+        end
+    end
+    return rows
 end

@@ -14,8 +14,8 @@ function Window:Prefs()
     return self.db.profile
 end
 
-function Window:Load()
-    local pos = self:Prefs().position
+function Window:Load(field)
+    local pos = self:Prefs()[field or "position"]
     if type(pos) ~= "string" then return end
     local point, rel, x, y = pos:match("^(%u+) (%u+) (%-?%d+) (%-?%d+)$")
     x, y = tonumber(x), tonumber(y)
@@ -25,20 +25,20 @@ function Window:Load()
 end
 
 function Window:Place()
-    if not self.frame then return end
+    if not self.frame or self.embedded then return end
     local pos = self:Load() or self.home
     self.frame:ClearAllPoints()
     self.frame:SetPoint(pos.point, UIParent, pos.relPoint, pos.x, pos.y)
 end
 
-function Window:Store(point, rel, x, y)
-    self:Prefs().position = point and ("%s %s %.0f %.0f"):format(point, rel, x, y) or ""
-    self:Place()
+function Window:Store(point, rel, x, y, field)
+    self:Prefs()[field or "position"] = point and ("%s %s %.0f %.0f"):format(point, rel, x, y) or ""
+    if not field then self:Place() end
 end
 
 function Window:Update()
     local f = self.frame
-    if not f then return end
+    if not f or self.embedded then return end
     local p = self:Prefs()
     f:SetScale(math.min(math.max(.6, math.min(1.5, p.scale / 100)),
         UIParent:GetWidth() / (self.width + 20), UIParent:GetHeight() / (self.height + 20)))
@@ -58,11 +58,14 @@ end
 
 function Window:Attach(frame)
     self.frame = frame
+    -- Above the options panel (DIALOG), below confirmation popups.
+    frame:SetFrameStrata("FULLSCREEN")
+    frame:SetToplevel(true)
     self.width, self.height = frame:GetSize()
     local point, _, rel, x, y = frame:GetPoint(1)
     self.home = Position(point, rel or point, x, y)
     frame:SetScript("OnDragStart", function(f)
-        if not self:Prefs().locked then self.moving = true; f:StartMoving() end
+        if not self.embedded and not self:Prefs().locked then self.moving = true; f:StartMoving() end
     end)
     local function Stop(f)
         if not self.moving then return end
@@ -73,13 +76,16 @@ function Window:Attach(frame)
     end
     frame:SetScript("OnDragStop", Stop)
     frame:HookScript("OnHide", Stop)
-    frame:HookScript("OnShow", function() self:Update() end)
+    frame:HookScript("OnShow", function(f)
+        self:Update()
+        f:Raise()
+    end)
     if not E.RegisterUnlockElements then return end
     E:RegisterUnlockElements({ E.MakeUnlockElement({
         key = self.id .. "_Window", label = E.L(self.label), group = self.label, order = 1,
         getFrame = function() return frame end,
         getSize = function() return frame:GetSize() end,
-        isHidden = function() return not frame:IsShown() end,
+        isHidden = function() return self.embedded or not frame:IsShown() end,
         savePos = function(_, a, b, dx, dy) self:Store(a, b or a, dx, dy) end,
         loadPos = function() return self:Load() end,
         clearPos = function() self:Store() end,
@@ -157,4 +163,79 @@ function E.NewPluginWindow(id, module, page, label, defaults, apply, migrate, va
         E.RegisterSyncExclusions(view.db.folder, { "position", "scale" })
     end
     return view
+end
+
+function E.UpdatePluginPager(previous, nextButton, offset, visible, total)
+    local back, forward = offset > 0, offset + visible < total
+    previous:SetEnabled(back)
+    previous:SetAlpha(back and 1 or .35)
+    nextButton:SetEnabled(forward)
+    nextButton:SetAlpha(forward and 1 or .35)
+end
+
+-- Match the profile's window look, including the shared custom background.
+function E.SkinPluginWindow(frame, bg, headerHeight)
+    local wash = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+    wash:SetAllPoints()
+    local bar = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("TOPRIGHT")
+    bar:SetHeight(headerHeight or 42)
+    local rule = frame:CreateTexture(nil, "BORDER")
+    rule:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 5, 0)
+    rule:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", -5, 0)
+    rule:SetHeight(1)
+    local outline, ring
+    local queueKey = "EUIPluginSkin:" .. tostring(frame)
+    local function Paint()
+        if InCombatLockdown() then
+            E.CombatQueue.Defer(queueKey, Paint)
+            return
+        end
+        local db = EllesmereUIDB
+        local look = E.ProfileWindowSkinLook and E.ProfileWindowSkinLook(E.GetActiveProfileData(), db and db.fonts)
+        local bronze = E.IS_FOREVER and (look == "forever" or (not look and E.ForeverLookMajority()))
+        local custom = E.BlizzWindowCustomBackground and E.BlizzWindowCustomBackground("plugins")
+        local c = custom and db and db.blizzWindowModernDefault
+        local r, g, b = E.GetAccentColor()
+        bg:SetTexCoord(0, 1, 0, 1)
+        bg:SetVertexColor(1, 1, 1)
+        if custom then
+            bg:SetColorTexture(c and c.r or .067, c and c.g or .067, c and c.b or .067, c and c.a or .97)
+            wash:Hide()
+        else
+            if bronze or look == "classic" or look == "blizzard" then
+                bg:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock")
+                bg:SetVertexColor(.55, .55, .55)
+            else
+                bg:SetTexture(E.MEDIA_PATH .. "modern_blizz.png")
+                bg:SetTexCoord(.25, 1, 0, .75)
+            end
+            wash:SetColorTexture(0, 0, 0, bronze and .40 or .62)
+            wash:Show()
+        end
+        bar:SetColorTexture(.08 * r, .08 * g, .08 * b, .68)
+        rule:SetColorTexture(r, g, b, .45)
+        if bronze and E.ForeverBorderOK() then
+            if not ring then
+                ring = E.ForeverBorder(frame, "ARTWORK", 1, nil, "slim")
+                E.ForeverBorderSeat(ring, frame)
+            end
+            E.ForeverBorderShown(ring, true)
+            if outline then outline:SetShown(false) end
+        else
+            if ring then E.ForeverBorderShown(ring, false) end
+            if not outline then
+                outline = E.MakeRoundedBorder(frame, r, g, b, .5, bg)
+                local mask = E.RoundBody(frame, wash)
+                bar:AddMaskTexture(mask)
+            end
+            outline:SetColor(r, g, b, .5)
+            outline:SetShown(true)
+        end
+    end
+    Paint()
+    E.RegAccent({ type = "callback", fn = Paint })
+    E:RegisterOnHide(Paint)
+    frame:HookScript("OnShow", Paint)
 end

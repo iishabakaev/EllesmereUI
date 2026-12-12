@@ -424,6 +424,9 @@ local function OptionsMenu(_, root)
     Option(root, SPELLBOOK_FILTER_PASSIVES, "spellBookHidePassives")
     local _, class = UnitClass("player")
     if class ~= "ROGUE" and class ~= "WARRIOR" then Option(root, SHOW_ALL_SPELL_RANKS, "ShowAllSpellRanks") end
+    if EllesmereUI.OpenTrainingPlanner then
+        root:CreateButton(EllesmereUI.L("Training planner"), function() EllesmereUI.OpenTrainingPlanner() end)
+    end
 end
 
 local TOGGLE_SNIPPET = [[
@@ -522,6 +525,7 @@ local function Build()
     ]])
     book.prev = NewArrow("Prev", 50, -1)
     book.next = NewArrow("Next", 314, 1)
+    if EllesmereUI.AttachTrainingSpellbook then EllesmereUI.AttachTrainingSpellbook(book, true) end
     if EllesmereUI._ShifterAdopt then EllesmereUI._ShifterAdopt("EUI_ClassicSpellbook") end
 end
 

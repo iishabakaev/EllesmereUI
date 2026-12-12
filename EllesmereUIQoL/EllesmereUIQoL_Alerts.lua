@@ -484,7 +484,8 @@ do
     local function ShowAlert(preview)
         local D = Alerts.DEFAULTS.talentAlert
         local r, g, b = Alerts.Color("talentAlert", D.color.r, D.color.g, D.color.b)
-        Line().Show(DB("talentAlertText") or D.text, r, g, b, preview)
+        local text = DB("talentAlertText") or D.text
+        Line().Show(text == D.text and EllesmereUI.L("Unspent talent points") or text, r, g, b, preview)
     end
 
     local function Evaluate()

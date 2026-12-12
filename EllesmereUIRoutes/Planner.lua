@@ -180,6 +180,7 @@ end
 
 -- Dijkstra over a bounded set of gateways. Walking edges stay inside each zone.
 -- The frontier holds each discovered node once, without building a dense graph.
+local empty = {}
 function ns.Plan(start, goal, flights, ghost, home)
     local net = ns.Network()
     local dist, prev, open = { [start] = 0 }, {}, { start }
@@ -191,7 +192,7 @@ function ns.Plan(start, goal, flights, ghost, home)
         prev[b] = edge or { from = a, to = b, kind = "walk", seconds = seconds }
     end
     local function Walk(a, b)
-        if a == b then return end
+        if dist[b] and dist[b] <= dist[a] then return end
         local yards = ns.Distance(a, b)
         if yards then Relax(a, b, yards / 7) end
     end
@@ -208,8 +209,8 @@ function ns.Plan(start, goal, flights, ghost, home)
         open[#open] = nil
         if a == goal then break end
         if a.map == goal.map then Walk(a, goal) end
-        for _, b in ipairs(net.zones[a.map] or {}) do Walk(a, b) end
-        for _, edge in ipairs(a.edges or {}) do
+        for _, b in ipairs(net.zones[a.map] or empty) do Walk(a, b) end
+        for _, edge in ipairs(a.edges or empty) do
             if edge.kind == "road" or (not ghost and (edge.kind ~= "flight" or flights)) then
                 Relax(a, edge.to, edge.seconds, edge)
             end

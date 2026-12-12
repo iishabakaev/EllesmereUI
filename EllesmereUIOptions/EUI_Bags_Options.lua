@@ -816,6 +816,29 @@ initFrame:SetScript("OnEvent", function(self)
                 ); y = y - h
             end
 
+            if BagsNS.SyncItemTips then
+                local function TipToggle(key, text, tooltip)
+                    return { type="toggle", text=text, tooltip=tooltip,
+                        getValue=function() return db.profile[key] == true end,
+                        setValue=function(v)
+                            db.profile[key] = v
+                            BagsNS.SyncItemTips()
+                        end }
+                end
+                _, h = W:DualRow(parent, y,
+                    TipToggle("bagQuestTips", "Quest Names in Bags",
+                        "Show quests started by or using this item. QuestieDB can identify additional active objectives."),
+                    TipToggle("bagSpecTips", "Compare Gear by Talent Tree",
+                        "Compare weighted item stats with equipped gear for each talent tree. Estimates only, excluding procs and set bonuses.")
+                ); y = y - h
+                _, h = W:DualRow(parent, y,
+                    TipToggle("bagValueTips", "Compare Sale Prices",
+                        "Compare vendor and auction prices per item before fees. Enable price sharing in Market and scan, or use Auctionator or BootyBayBroker with Forever Essentials."),
+                    TipToggle("bagProfessionTips", "Profession Reagents",
+                        "Open your professions after login to show which learned recipes use each item.")
+                ); y = y - h
+            end
+
             -- Categorize Reagent Bag Items | Reagent Bag Icon
             local badges = BagsNS.BAG_REAGENT_BADGES
             local reagentBadgeValues, reagentBadgeOrder = { none = "None" }, badges.order

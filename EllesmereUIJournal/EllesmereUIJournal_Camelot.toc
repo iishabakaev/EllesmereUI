@@ -13,6 +13,7 @@
 ..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_WorldData.lua
 ..\EllesmereUILocales\JournalBosses.lua
 Encounters.lua
+Classic.lua
 Sources.lua
 Journal.lua
 Window.lua

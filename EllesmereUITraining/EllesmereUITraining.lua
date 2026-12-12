@@ -1,7 +1,8 @@
 if EUI_CLIENT_BLOCKED then return end
-local addon = ...
+local addon, ns = ...
 local EUI = EllesmereUI
-local view
+local view, trainer, docked, findTrainer
+local classicBook, nativeBook, visibleBook, inBook
 local function Prefs() return view and view:Prefs() or EllesmereUIDB end
 if not (EUI and EUI.IS_FOREVER and EUI.RegisterPlugin and EUI.CharData) then return end
 
@@ -109,15 +110,48 @@ local function Level()
     return not EUI.IsSecret(level) and level or 0
 end
 
+local guide
+local function ClassSkills(data)
+    if not ns or not ns.lessons then return data.skills end
+    if not guide then
+        guide = {}
+        local source = EllesmereUI.L("Class guide (estimated)")
+        for i = 1, #ns.lessons, 3 do
+            local id, level, cost = ns.lessons[i], ns.lessons[i+1], ns.lessons[i+2]
+            local name = C_Spell.GetSpellName(id)
+            if name then
+                local rank = C_Spell.GetSpellSubtext(id) or ""
+                local key = table.concat({ GENERAL, name, rank, "", 0, level }, "\031")
+                guide[id] = { key=key, kind=GENERAL, name=name, rank=rank, level=level,
+                    spell=id, cost=cost, icon=C_Spell.GetSpellTexture(id), req="", source=source, estimate=true }
+            end
+        end
+    end
+    local combined, seen = {}, {}
+    for key, s in pairs(data.skills) do
+        combined[key] = s
+        if s.kind == GENERAL then
+            if s.spell then seen[s.spell] = true end
+            seen[s.name .. ":" .. s.level] = true
+        end
+    end
+    for id, s in pairs(guide) do
+        if not (seen[id] or seen[s.name .. ":" .. s.level] or combined[s.key]) then combined[s.key] = s end
+    end
+    return combined
+end
+
 local function UpdateKnown()
     if InCombatLockdown() then return end
     local data = Data()
     if not data then return end
-    for _, s in pairs(data.skills) do
+    local skills = ClassSkills(data)
+    for _, s in pairs(skills) do
         if s.spell and s.kind == GENERAL and s.state ~= "used" and C_SpellBook.IsSpellKnown(s.spell) then
             s.state = "used"
         end
     end
+    return skills
 end
 
 local function Status(s, skipped, level)
@@ -126,7 +160,7 @@ local function Status(s, skipped, level)
     if s.recipe then return 1 end
     if s.state == "available" then return 1 end
     if s.kind ~= PET and s.level > level then return 3 end
-    if s.kind == GENERAL and s.level > 1 and s.req == "" then return 2 end
+    if s.kind == GENERAL and (s.estimate or s.level > 1) and s.req == "" then return 2 end
     return 4
 end
 
@@ -192,6 +226,9 @@ local function Paint()
     HideTip()
     local maxPage = math.max(1, math.ceil(#p.list / #p.rows))
     p.page = math.max(1, math.min(p.page, maxPage))
+    if EUI.UpdatePluginPager then
+        EUI.UpdatePluginPager(p.prevPage, p.nextPage, (p.page - 1) * #p.rows, #p.rows, #p.list)
+    end
     p.pages:SetText(p.page .. " / " .. maxPage)
     for i, row in ipairs(p.rows) do
         local item = p.list[(p.page - 1) * #p.rows + i]
@@ -209,7 +246,8 @@ local function Paint()
             else
                 row.status:SetTextColor(.77, .77, .77)
             end
-            row.price:SetText(not s.recipe and s.state ~= "used" and Price(s.cost, s.kind == PET) or "")
+            row.price:SetText(not s.recipe and s.state ~= "used" and
+                ((s.estimate and "~" or "") .. Price(s.cost, s.kind == PET)) or "")
         end
     end
 end
@@ -223,13 +261,13 @@ local function Refresh()
     local copper, points, count, missing = 0, 0, 0, 0
     local nextLevel, nextCost, nextMissing
     local estimates, estimatedCost, estimateMissing = 0, 0, 0
-    local skills = data.skills
+    local skills = p.skills or data.skills
     if p.tab == "recipes" then skills = recipes or {} end
     wipe(p.list)
     for _, s in pairs(skills) do
         local match = p.tab == "all" or p.tab == s.kind or s.recipe or
             (p.tab == "here" and live and live[s.key])
-        if match and (query == "" or strlower(s.name .. " " .. (s.rank or "") .. " " ..
+        if match and (not p.unlearned or s.state ~= "used") and (query == "" or strlower(s.name .. " " .. (s.rank or "") .. " " ..
             s.source .. " " .. (s.req or "")):find(query, 1, true)) then
             local order = Status(s, data.skipped, level)
             p.list[#p.list + 1] = { order = order, skill = s }
@@ -251,13 +289,17 @@ local function Refresh()
     end
     table.sort(p.list, Sort)
     p.estimate:SetText(estimates > 0 and EllesmereUI.Lf("Check now (%d)   Estimated cost %s", estimates, Total(estimatedCost, estimateMissing)) or "")
-    if p.tab == "recipes" then
+    if p.tab == "here" and not Enabled() then
+        p.summary:SetText(EllesmereUI.L("Trainer visits are off. Enable them in Settings to record prices."))
+    elseif p.tab == "recipes" then
         p.summary:SetText(EllesmereUI.L("Open your profession, then click Recipes to refresh."))
     elseif #p.list == 0 then
         p.summary:SetText(EllesmereUI.L("Visit a trainer with all filters checked, or clear your search."))
     else
-        local total = EllesmereUI.L("Available") .. " (" .. count .. ")   " .. Total(copper, missing, points)
-        if nextLevel then total = total .. "    " .. EllesmereUI.Lf("Level %d", nextLevel) .. "   " .. Total(nextCost, nextMissing) end
+        local total = count > 0 and EllesmereUI.L("Available") .. " (" .. count .. ")   " .. Total(copper, missing, points) or ""
+        if nextLevel then
+            total = total .. (count > 0 and "    " or "") .. EllesmereUI.Lf("Level %d", nextLevel) .. "   " .. Total(nextCost, nextMissing)
+        end
         p.summary:SetText(total)
     end
     Paint()
@@ -277,7 +319,7 @@ local function ToggleSkip(row, button)
     local skip, all = not data.skipped[s.key], IsControlKeyDown()
     local function Change()
         if all and not s.recipe then
-            for key, other in pairs(data.skills) do
+            for key, other in pairs(panel.skills or data.skills) do
                 if other.name == s.name and other.kind == s.kind then
                     data.skipped[key] = skip or nil
                 end
@@ -309,7 +351,7 @@ local function Button(label, x, y, w, click)
     b:SetPoint("TOPLEFT", x, -y)
     b:SetSize(w, 25)
     local _, _, title = EUI.MakeStyledButton(b, label, 12, EUI.WB_COLOURS, click, true)
-    return title
+    return title, b
 end
 
 local function SelectTab(key)
@@ -337,6 +379,40 @@ local function WatchPlayer(visible)
     end
 end
 
+local function BookTabs(bar, training)
+    local accent = EUI.HexColor(EUI.GetAccentColor())
+    local skills, lessons = EllesmereUI.L("Skills"), EllesmereUI.L("Training")
+    bar.skills:SetText(training and skills or accent .. skills .. "|r")
+    bar.training:SetText(training and accent .. lessons .. "|r" or lessons)
+    bar.cover:SetShown(training)
+    if bar.footer then bar.footer:SetShown(training) end
+end
+
+local function LeaveBook()
+    if not inBook then return end
+    inBook.tab, inBook.page, inBook.query = panel.tab, panel.page, panel.search:GetText()
+    BookTabs(inBook, false)
+    inBook = nil
+end
+
+local function ShowInBook(bar)
+    if inBook and inBook ~= bar then LeaveBook() end
+    inBook, docked = bar, nil
+    if view then view.embedded = true end
+    BookTabs(bar, true)
+    local book = bar.book
+    local scale = book:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    panel:ClearAllPoints()
+    panel:SetAlpha(1)
+    if bar == classicBook then
+        panel:SetScale(math.min(scale, UIParent:GetWidth() / 592, UIParent:GetHeight() / 565))
+        panel:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 3)
+    else
+        panel:SetScale(scale * math.min(1.25, (book:GetWidth() - 10) / 572, (book:GetHeight() - 90) / 521))
+        panel:SetPoint("CENTER", bar.cover, "CENTER")
+    end
+end
+
 local function Build()
     local p = CreateFrame("Frame", nil, UIParent)
     panel = p
@@ -353,10 +429,14 @@ local function Build()
     p:EnableMouseWheel(true)
     p:SetScript("OnMouseWheel", function(_, d) p.page = p.page - d; Paint() end)
     p:SetScript("OnHide", function()
+        LeaveBook()
+        docked = nil
+        if view then view.embedded = nil end
         WatchPlayer(false)
         HideTip()
         p.search:ClearFocus()
         p.search:SetText("")
+        p.skills = nil
         recipes = nil
         wipe(p.list)
         for _, row in ipairs(p.rows) do row.skill = nil end
@@ -366,12 +446,20 @@ local function Build()
     local bg = p:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(.045, .052, .063, .98)
-    EUI.PP.CreateBorder(p, 1, 1, 1, .24)
+    if EUI.SkinPluginWindow then
+        EUI.SkinPluginWindow(p, bg)
+    else
+        EUI.PP.CreateBorder(p, 1, 1, 1, .24)
+    end
     local title = Text(p, 14, 14, 98, 17)
     title:SetText(EllesmereUI.L("Training"))
     if view then view:Accent(title) else title:SetTextColor(EUI.GetAccentColor()) end
     if EUI.HasNearbyServices and EUI.HasNearbyServices() then
-        Button("Find trainer", 118, 10, 112, function() EUI.OpenNearbyService("TRAINER") end)
+        local _
+        _, findTrainer = Button("Find trainer", 118, 10, 112, function()
+            p:Hide()
+            EUI.OpenNearbyService("TRAINER")
+        end)
     end
     Text(p, 235, 16, 65, 12, "RIGHT"):SetText(EllesmereUI.L("Search"))
     local search = CreateFrame("EditBox", nil, p)
@@ -384,7 +472,7 @@ local function Build()
     search:SetMaxLetters(60)
     search:SetScript("OnEscapePressed", search.ClearFocus)
     search:SetScript("OnEnterPressed", search.ClearFocus)
-    search:SetScript("OnTextChanged", function() p.page = 1; Refresh() end)
+    search:SetScript("OnTextChanged", function(_, user) if user then p.page = 1; Refresh() end end)
     EUI.PP.CreateBorder(search, 1, 1, 1, .25)
     Button("X", 530, 10, 28, function() p:Hide() end)
     p.list, p.rows, p.tabs = {}, {}, {}
@@ -424,26 +512,67 @@ local function Build()
         row:SetScript("OnEnter", ShowTip)
         row:SetScript("OnLeave", HideTip)
     end
-    Text(p, 14, 464, 544, 12):SetText(EllesmereUI.L("Last seen prices and requirements. Right-click to skip or restore. Ctrl for all ranks."))
-    Text(p, 14, 492, 393, 11):SetText(EllesmereUI.L("Skipped skills still count for the separate Train All button."))
-    Button("<", 416, 484, 32, function() p.page = p.page - 1; Paint() end)
+    p.note = Text(p, 14, 459, 544, 11)
+    local filter
+    filter = Button("Show unlearned", 14, 484, 128, function()
+        p.unlearned = not p.unlearned
+        filter:SetText(p.unlearned and EllesmereUI.L("Show all skills") or EllesmereUI.L("Show unlearned"))
+        p.page = 1
+        Refresh()
+    end)
+    Button("Settings", 150, 484, 105, function() if EUI.OpenPlugin(addon) then p:Hide() end end)
+    local _, help = Button("?", 263, 484, 32, function() end)
+    help:HookScript("OnEnter", function(b)
+        EUI.ShowWidgetTooltip(b, EllesmereUI.L("Last seen prices and requirements. Right-click to skip or restore. Ctrl for all ranks.")
+            .. "\n" .. EllesmereUI.L("Skipped skills still count for the separate Train All button."))
+    end)
+    help:HookScript("OnLeave", EUI.HideWidgetTooltip)
+    local _
+    _, p.prevPage = Button("<", 416, 484, 32, function() p.page = p.page - 1; Paint() end)
     p.pages = Text(p, 450, 490, 74, 12, "CENTER")
-    Button(">", 526, 484, 32, function() p.page = p.page + 1; Paint() end)
+    _, p.nextPage = Button(">", 526, 484, 32, function() p.page = p.page + 1; Paint() end)
+end
+
+local function Dock()
+    LeaveBook()
+    docked = true
+    if view then view.embedded = true end
+    local scale = trainer:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local fit = math.min(trainer:GetHeight() / 521, (UIParent:GetWidth() / scale - trainer:GetWidth() - 12) / 572)
+    if fit <= 0 then fit = .6 end
+    local left = trainer:GetLeft() or 0
+    local flip = left > 572 * fit and left + trainer:GetWidth() + 572 * fit > UIParent:GetWidth() / scale
+    panel:SetScale(scale * fit)
+    panel:SetAlpha(1)
+    panel:ClearAllPoints()
+    panel:SetPoint(flip and "TOPRIGHT" or "TOPLEFT", trainer, flip and "TOPLEFT" or "TOPRIGHT", flip and -3 or 3, 0)
+    if findTrainer then findTrainer:Hide() end
 end
 
 local function Open(query)
-    if not Enabled() then EUI.OpenPlugin(addon); return end
+    if not Enabled() and not (ns and ns.lessons) then EUI.OpenPlugin(addon); return end
     if not panel then Build() end
-    UpdateKnown()
-    if not view then
+    panel.skills = UpdateKnown()
+    panel.note:SetText(Enabled() and EllesmereUI.L("Base costs are estimates. Trainer quotes take priority.")
+        or EllesmereUI.L("Base costs are estimates. Enable trainer visits in Settings for actual prices."))
+    if findTrainer then findTrainer:Show() end
+    if trainer and trainer:IsShown() then
+        Dock()
+    elseif visibleBook and visibleBook:IsVisible() then
+        ShowInBook(visibleBook)
+    elseif not view then
         panel:SetScale(math.min(1, UIParent:GetWidth() / 592, UIParent:GetHeight() / 541))
+        panel:ClearAllPoints()
+        panel:SetPoint("CENTER", UIParent, "CENTER", 160, 0)
     elseif panel:IsShown() then
         view:Update()
     end
     WatchPlayer(true)
-    panel.search:SetText(type(query) == "string" and query or "")
+    local restore = inBook and type(query) ~= "string" and inBook
+    panel.search:SetText(restore and restore.query or type(query) == "string" and query or "")
     panel:Show()
-    SelectTab("all")
+    SelectTab(restore and restore.tab or "all")
+    if restore and restore.page then panel.page = restore.page; Paint() end
 end
 
 function EUI.OpenTrainingPlanner(query)
@@ -455,7 +584,7 @@ local function Remind(level)
     local data = Data()
     if not data or not level then return end
     local total, count, missing = 0, 0, 0
-    for key, s in pairs(data.skills) do
+    for key, s in pairs(ClassSkills(data)) do
         if s.kind == GENERAL and s.level == level and s.req == "" and not data.skipped[key] and s.state ~= "used" then
             count = count + 1
             if s.cost then total = total + s.cost else missing = missing + 1 end
@@ -473,7 +602,7 @@ local function RefreshPlayer()
         EUI.CombatQueue.Defer("EUITrainingPlayer", RefreshPlayer)
         return
     end
-    UpdateKnown()
+    panel.skills = UpdateKnown()
     Refresh()
 end
 
@@ -520,7 +649,6 @@ local function Apply()
         live, atTrainer, capturePending, reminderLevel = nil, nil, nil, nil
         return
     end
-    events:SetScript("OnEvent", OnEvent)
     events:RegisterEvent("TRAINER_SHOW")
     events:RegisterEvent("TRAINER_UPDATE")
     events:RegisterEvent("TRAINER_SERVICE_INFO_NAME_UPDATE")
@@ -550,7 +678,7 @@ local function BuildPage(_, parent, y)
           setValue = function(v) Prefs().trainingReminder = v; Apply() end })
     y = y - h
     _, h = W:DualRow(parent, y,
-        { type = "button", text = "Open planner", onClick = Open, disabled = function() return not Enabled() end },
+        { type = "button", text = "Open planner", onClick = Open },
         { type = "label", text = "/euitrain" })
     if view then
         return view:Rows(parent, y - h)
@@ -569,7 +697,7 @@ end
 EUI.RegisterPlugin(addon, {
     label = "Training",
     modules = { {
-        key = "Planner", title = "Planner", pages = { "Training" }, buildPage = BuildPage,
+        key = "Planner", title = "Training planner", pages = { "Training" }, buildPage = BuildPage,
         description = "Review trainer visits and profession recipes with /euitrain.",
     } },
 })
@@ -577,4 +705,101 @@ SLASH_ELLESMEREUITRAINING1 = "/euitrain"
 SlashCmdList.ELLESMEREUITRAINING = function(msg)
     if msg == "options" then EUI.OpenPlugin(addon) else Open() end
 end
+events:SetScript("OnEvent", OnEvent)
 if Enabled() then Apply() end
+
+local function AttachTrainer()
+    if trainer or not ClassTrainerFrame then return end
+    if InCombatLockdown() then
+        EUI.CombatQueue.Defer("EUITrainingTab", AttachTrainer)
+        return
+    end
+    trainer = ClassTrainerFrame
+    local tab = CreateFrame("Button", nil, trainer)
+    tab:SetSize(192, 25)
+    tab:SetPoint("TOPLEFT", trainer, "BOTTOMLEFT", 10, -2)
+    EUI.MakeStyledButton(tab, "Training planner", 12, EUI.WB_COLOURS, function()
+        if docked then panel:Hide() else Open() end
+    end)
+    trainer:HookScript("OnHide", function() if docked then panel:Hide() end end)
+    trainer:HookScript("OnShow", function() if panel and panel:IsShown() then Dock() end end)
+end
+
+-- Use our own tab strip and content layer. The book keeps its search,
+-- selected skill line and secure spell buttons untouched underneath.
+function EUI.AttachTrainingSpellbook(book, classic)
+    if not book or (classic and classicBook) or (not classic and nativeBook) then return end
+    if InCombatLockdown() then
+        EUI.CombatQueue.Defer(classic and "EUITrainingClassic" or "EUITrainingNative", function()
+            EUI.AttachTrainingSpellbook(book, classic)
+        end)
+        return
+    end
+    local bar = CreateFrame("Frame", nil, book)
+    if classic then classicBook = bar else nativeBook = bar end
+    bar.book = book
+    bar:SetSize(284, 27)
+    bar:SetPoint("TOPLEFT", book, "BOTTOMLEFT", classic and 7 or 10, classic and 67 or 75)
+    bar:SetFrameLevel(book:GetFrameLevel() + 250)
+    bar:SetClampedToScreen(true)
+    local cover = CreateFrame("Frame", nil, bar)
+    bar.cover = cover
+    cover:SetPoint("TOPLEFT", book, "TOPLEFT", 2, 0)
+    cover:SetPoint("BOTTOMRIGHT", book, "BOTTOMRIGHT", -2, classic and 70 or 78)
+    cover:SetFrameLevel(bar:GetFrameLevel() - 1)
+    cover:EnableMouse(true)
+    local bg = cover:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(.035, .045, .055, 1)
+    if not classic then
+        -- Cover the book's page controls while the planner has its own pager.
+        local footer = CreateFrame("Frame", nil, bar)
+        footer:SetPoint("TOPLEFT", cover, "BOTTOMLEFT")
+        footer:SetPoint("BOTTOMRIGHT", book, "BOTTOMRIGHT", -2, 2)
+        footer:SetFrameLevel(bar:GetFrameLevel() - 1)
+        footer:EnableMouse(true)
+        local fill = footer:CreateTexture(nil, "BACKGROUND")
+        fill:SetAllPoints()
+        fill:SetColorTexture(.035, .045, .055, 1)
+        bar.footer = footer
+    end
+    local function TabButton(label, x, click)
+        local b = CreateFrame("Button", nil, bar)
+        b:SetSize(140, 27)
+        b:SetPoint("TOPLEFT", x, 0)
+        local _, _, text = EUI.MakeStyledButton(b, label, 12, EUI.WB_COLOURS, click, true)
+        return text
+    end
+    bar.skills = TabButton("Skills", 0, function()
+        if inBook == bar then panel:Hide() end
+    end)
+    bar.training = TabButton("Training", 144, function()
+        if inBook == bar or InCombatLockdown() then return end
+        visibleBook = bar
+        Open()
+    end)
+    BookTabs(bar, false)
+    local function Shown()
+        visibleBook = bar
+        if panel and panel:IsShown() and not docked and not InCombatLockdown() then ShowInBook(bar) end
+    end
+    bar:SetScript("OnShow", Shown)
+    bar:SetScript("OnHide", function()
+        if visibleBook == bar then visibleBook = nil end
+        if inBook == bar then panel:Hide() end
+    end)
+    if not classic then
+        cover:SetScript("OnSizeChanged", function()
+            if inBook == bar then ShowInBook(bar) end
+        end)
+    end
+    if bar:IsVisible() then Shown() end
+end
+
+if EUI_ClassicSpellbook then EUI.AttachTrainingSpellbook(EUI_ClassicSpellbook, true) end
+if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_TrainerUI", AttachTrainer)
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", function()
+        EUI.AttachTrainingSpellbook(PlayerSpellsFrame and PlayerSpellsFrame.SpellBookFrame)
+    end)
+end
