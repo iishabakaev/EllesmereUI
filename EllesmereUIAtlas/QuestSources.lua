@@ -1,35 +1,17 @@
 if EUI_CLIENT_BLOCKED then return end
 local addon, ns = ...
 local Log = C_QuestLog
-local db, areas, ids, starts, index
+local World = ns.WorldData
+local db, areas
 
--- Build only on request, in bounded batches. Pause while hidden.
 function ns.LoadSources()
-    if not EllesmereUI.IS_FOREVER or not GetLibQuestieDB then return false end
-    db = db or GetLibQuestieDB(6, addon)
+    db = World.Questie(addon)
     if not db then return false end
-    if not starts then
-        areas, ids, starts, index = ns.Areas(), db.Quest.GetAllIds(), {}, 1
-    end
+    areas = World.Areas()
     return true
 end
 
-function ns.IndexBatch()
-    if not ids then return true end
-    local last = math.min(index + 63, #ids)
-    for i = index, last do
-        local id = ids[i]
-        local area = db.Quest.zoneOrSort(id)
-        if area and area > 0 then
-            local bucket = starts[area] or {}
-            starts[area] = bucket
-            bucket[#bucket + 1] = id
-        end
-    end
-    index = last + 1
-    if index > #ids then ids = nil end
-    return not ids
-end
+ns.IndexBatch = World.IndexQuests
 
 local function Matches(mask, flag)
     return not mask or mask == 0 or (flag and math.floor(mask / flag) % 2 == 1)
@@ -59,8 +41,7 @@ end
 local function Locations(area, id, targets, kind, add)
     if not targets then return end
     local function Spawn(entity, key)
-        local zones = entity.spawns(key)
-        local points = zones and zones[area]
+        local points = World.Points(entity, key, area)
         if not points then return end
         local name = entity.name(key)
         -- Sample spread-out points for dense creature spawns.
@@ -90,35 +71,14 @@ local function Locations(area, id, targets, kind, add)
 end
 
 function ns.Collect(map, useDB, add)
-    local area = useDB and areas[map]
+    local area = useDB and areas and areas[map]
     local q = area and db.Quest
-    for _, point in ipairs(Log.GetQuestsOnMap(map) or {}) do
-        local id = point.questID
-        if id and Log.IsOnQuest(id) then
-            add(id, point.x, point.y, Log.IsComplete(id) and "?" or "*")
-        end
-    end
-    for i = 1, Log.GetNumQuestLogEntries() do
-        local info = Log.GetInfo(i)
-        if info and not info.isHeader and not info.isHidden and info.questID then
-            local id = info.questID
-            local done = Log.IsComplete(id)
-            local x, y = Log.GetNextWaypointForMap(id, map)
-            local full = add(id, x, y, done and "?" or "*", info.title)
-            if q and not full then
-                if done then Locations(area, id, q.finishedBy(id), "?", add)
-                else Locations(area, id, q.objectives(id), "*", add) end
-            end
-        end
-    end
-    if C_QuestLine and C_QuestLine.GetAvailableQuestLines then
-        for _, offer in ipairs(C_QuestLine.GetAvailableQuestLines(map) or {}) do
-            if not offer.isHidden and not Log.IsOnQuest(offer.questID) then
-                add(offer.questID, offer.x, offer.y, "!", offer.questName)
-            end
-        end
-    end
-    if not q or ids or not starts[area] then return end
+    World.Blizzard.MapQuests(map, add, q and function(id, done)
+        if done then Locations(area, id, q.finishedBy(id), "?", add)
+        else Locations(area, id, q.objectives(id), "*", add) end
+    end)
+    local starts = area and World.QuestsInArea(area)
+    if not starts then return end
     local _, _, raceID = UnitRace("player")
     local _, _, classID = UnitClass("player")
     local level = UnitLevel("player")
@@ -127,13 +87,13 @@ function ns.Collect(map, useDB, add)
     local race = db.Enum.raceMaskById[raceID]
     if not race then return end
     local class = 2 ^ (classID - 1)
-    for _, id in ipairs(starts[area]) do
+    for _, id in ipairs(starts) do
         if Candidate(q, id, level, race, class) then
             Locations(area, id, q.startedBy(id), "~", add)
         end
     end
 end
 
-function ns.Title(id)
-    return Log.GetTitleForQuestID(id) or (db and db.Quest.name(id)) or ("Quest " .. id)
+function ns.Title(id, useDB)
+    return Log.GetTitleForQuestID(id) or (useDB and db and db.Quest.name(id)) or ("Quest " .. id)
 end

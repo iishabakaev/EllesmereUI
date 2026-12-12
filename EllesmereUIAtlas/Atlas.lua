@@ -168,7 +168,7 @@ local function Refresh()
         if e and #e.points >= 20 then return true end
         if not x or not y or x < 0 or y < 0 or x > 1 or y > 1 then return end
         if not e then
-            e = { id = id, title = name or ns.Title(id), points = {}, kind = kind,
+            e = { id = id, title = name or ns.Title(id, useDB), points = {}, kind = kind,
                 icon = "|cff" .. colors[kind] .. kind .. "|r" }
             byID[id] = e
             entries[#entries + 1] = e

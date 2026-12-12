@@ -138,19 +138,7 @@ function ns.List(tab)
         end
         table.sort(list, function(a, b) return a.key < b.key end)
     else
-        local header
-        for i = 1, C_QuestLog.GetNumQuestLogEntries() do
-            local q = C_QuestLog.GetInfo(i)
-            if q and q.isHeader then
-                header = q.title
-            elseif q and not q.isHidden then
-                local tag = C_QuestLog.GetQuestTagInfo(q.questID)
-                if tag and (tag.tagID == 81 or tag.tagID == 62) then
-                    list[#list + 1] = { key = q.questID, name = q.title, header = header,
-                        search = (header or "") .. " " .. q.title }
-                end
-            end
-        end
+        ns.WorldData.Blizzard.DungeonQuests(list)
     end
     return list
 end

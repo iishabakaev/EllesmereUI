@@ -10,6 +10,7 @@
 
 ..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_MapTravelData.lua
 ..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_Areas.lua
+..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_WorldData.lua
 ..\EllesmereUILocales\JournalBosses.lua
 Encounters.lua
 Sources.lua

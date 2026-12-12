@@ -228,17 +228,9 @@ end
 local function Quest()
     local id = C_SuperTrack.GetSuperTrackedQuestID()
     if issecretvalue(id) or not id or id == 0 then return Choose(nil) end
-    local map, x, y = C_QuestLog.GetNextWaypoint(id)
     local player = ns.Player()
-    if not map and player then
-        map = player.map
-        x, y = C_QuestLog.GetNextWaypointForMap(id, map)
-        if not x then
-            for _, q in ipairs(C_QuestLog.GetQuestsOnMap(map) or {}) do
-                if q.questID == id then x, y = q.x, q.y; break end
-            end
-        end
-    end
+    local map, x, y = ns.WorldData.Blizzard.Waypoint(id, player and player.map)
+    if not map then return Choose(nil) end
     Choose(ns.Point(map, x, y, C_QuestLog.GetTitleForQuestID(id) or EllesmereUI.L("Quest")))
 end
 
@@ -269,7 +261,7 @@ local function Nearby(key)
         if indexing ~= token then return end
         local done, count, total = ns.ServiceBatch()
         if not done then
-            serviceButton:SetText(("%d%%"):format(100 * count / total))
+            serviceButton:SetText(("%d%%"):format(100 * count / math.max(1, total)))
             RunNextFrame(Batch)
             return
         end
@@ -448,6 +440,8 @@ function E.OpenTravelPlanner()
     Open()
     frame:Raise()
 end
+
+E.HasNearbyServices = ns.WorldData.HasQuestie
 
 function E.OpenNearbyService(key)
     if key ~= "TRAINER" and key ~= "AUCTIONEER" then return end

@@ -111,7 +111,7 @@ local function Draw()
     elseif tab == 7 then
         hint:SetText(EllesmereUI.L("Open an enabled EllesmereUI plugin."))
         for _, link in ipairs(links) do
-            if type(E[link[1]]) == "function" and (not link[3] or GetLibQuestieDB) then
+            if type(E[link[1]]) == "function" and (not link[3] or E.HasNearbyServices and E.HasNearbyServices()) then
                 Add({ name = link[2], link = link })
             end
         end

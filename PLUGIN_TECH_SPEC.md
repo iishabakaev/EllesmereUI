@@ -124,3 +124,13 @@ The comparisons below use public feature descriptions and [player reports on For
 ### Second review checks
 
 The Lua 5.1 suite exercises all six manifests. A synthetic full scan with 10,031 distinct item IDs checked sort order, cancellation during sorting, preservation of Shopping page two and reuse of the sorted result. Timeout tests cover retry and stale timer callbacks. Other tests cover Russian encounter lookup, repeated database reads, invalid route replacements, zoomed map clicks, visible training refreshes, the unlearned-skill shortcut, and dock placement across login and combat. These are mocked checks. Live client timings, taint, actual auction service delays and frame layout still require in-game verification.
+
+## World data providers
+
+Atlas, Journal and Routes include the same WorldData file. The first caller publishes the shared service. It registers no events or timers. Each plugin controls its own opt-in, cancellation and resumption. A missing companion must leave the others usable.
+
+- Blizzard supplies current map quests, visible log entries, offers, dungeon quests and tracked waypoints. Read player progress live. Never consult QuestieDB for an Atlas title when the source is off.
+- On Forever, obtain the optional [QuestieDB contract 6](https://github.com/Questie/QuestieDB/blob/master/docs/api.md) only after an explicit request. Cache the first successful handle for the session. Do not copy the full database into SavedVariables. This controls our calls and cannot defer another addon's own startup.
+- Atlas and Journal share a single pass over quest IDs. Keep IDs for supported areas only. Areas of one dungeon share an ordered bucket. Resolve details on demand. Index loot only for Journal and services only for Routes. Reuse up to 128 small spawn lists in the most recently requested area, with at most 64 points per entry. A zone change replaces this cache.
+- Each index batch processes at most 64 records. Quest, item and service workers share a soft 1 ms frame budget. Charge enumeration as well as row decoding. A single provider call cannot be interrupted. The budget excludes UI rendering and live game API calls.
+- Exercise all three plugins together, without QuestieDB, with a missing contract and with a compatible mock. For 10,031 synthetic quests expect one enumeration and 10,031 area reads across both consumers. Simulate an expensive enumeration, a second consumer in the same frame, a zone change, a collision and two areas for one dungeon. Check live performance separately.

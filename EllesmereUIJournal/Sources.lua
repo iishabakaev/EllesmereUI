@@ -1,19 +1,7 @@
 if EUI_CLIENT_BLOCKED then return end
 local addon, ns = ...
-local db, quests, drops, names, ids, index, phase
-
--- AreaTable and Map, WoW Forever 1.60.1.71346. Quest zones use area IDs.
-local function Areas()
-    return {
-        [209] = 33, [491] = 47, [717] = 34, [718] = 43, [719] = 48, [721] = 90,
-        [722] = 129, [796] = 189, [1176] = 209, [1337] = 70, [1417] = 109,
-        [1477] = 109, [1581] = 36, [1583] = 229, [1584] = 230, [2017] = 329,
-        [2057] = 289, [2100] = 349, [2159] = 249, [2437] = 389, [2557] = 429,
-        [16544] = 2959, [16560] = 2959, [16611] = 2999, [16732] = 2998,
-        [16919] = 3065, [17803] = 230, [17804] = 229, [16550] = 2970,
-        [16554] = 2974, [16620] = 2994, [16667] = 3001, [16842] = 3039,
-    }
-end
+local World = ns.WorldData
+local db, drops, names, ids, processed
 
 local function IndexItem(id)
     local sources = db.Item.npcDrops(id)
@@ -28,7 +16,7 @@ local function IndexItem(id)
     end
 end
 
-local areas, linkCache, starterCache, locale
+local linkCache, starterCache, locale
 local function CheckLocale()
     local current = db.l10n and db.l10n.currentLocale
     if not linkCache or locale ~= current then
@@ -38,9 +26,9 @@ end
 
 function ns.IndexSources()
     if not db then
-        db = GetLibQuestieDB and GetLibQuestieDB(6, addon)
+        db = World.Questie(addon)
         if not db then return EllesmereUI.L("QuestieDB unavailable") end
-        quests, drops, names, areas = {}, {}, {}, Areas()
+        drops, names = {}, {}
         CheckLocale()
         local aliases = locale and locale ~= GetLocale() and ns.BossNames and ns.BossNames(locale)
         for _, place in ipairs(ns.List("Dungeons")) do
@@ -52,32 +40,23 @@ function ns.IndexSources()
                 if aliases and aliases[boss[1]] then names[aliases[boss[1]]] = en end
             end
         end
-        ids, index, phase = db.Quest.GetAllIds(), 1, "Quests"
     end
-    if not ids then return EllesmereUI.L("QuestieDB loaded") end
-    local last = math.min(index + 63, #ids)
-    for i = index, last do
-        local id = ids[i]
-        if phase == "Quests" then
-            local map = areas[db.Quest.zoneOrSort(id)]
-            if map then
-                local list = quests[map] or {}
-                quests[map] = list
-                list[#list + 1] = id
-            end
-        else
-            IndexItem(id)
+    local ready, count, total = World.IndexQuests()
+    if not ready then
+        return ("%s   %d%%"):format(EllesmereUI.L("Quests"), 100 * count / math.max(1, total)), true
+    end
+    if not ids and names then
+        ids, processed = World.StartIndex(db.Item), 0
+        if not ids then return EllesmereUI.L("Drops") .. "   0%", true end
+    end
+    if ids then
+        processed = World.Batch(ids, processed, IndexItem)
+        if processed < #ids then
+            return ("%s   %d%%"):format(EllesmereUI.L("Drops"), 100 * processed / #ids), true
         end
+        ids, names = nil, nil
     end
-    index = last + 1
-    if index > #ids then
-        if phase == "Drops" then
-            ids, names, areas = nil, nil, nil
-            return EllesmereUI.L("QuestieDB loaded")
-        end
-        ids, index, phase = db.Item.GetAllIds(), 1, "Drops"
-    end
-    return ("%s   %d%%"):format(EllesmereUI.L(phase), 100 * (index - 1) / math.max(1, #ids)), true
+    return EllesmereUI.L("QuestieDB loaded")
 end
 
 function ns.Drops(name)
@@ -99,7 +78,7 @@ local function Starter(entity, id)
     if entity.spawns then
         if not starterMaps then
             starterMaps = {}
-            for map, area in pairs(ns.Areas()) do starterMaps[area] = map end
+            for map, area in pairs(World.Areas()) do starterMaps[area] = map end
         end
         local fallback
         for area, points in pairs(entity.spawns(id) or {}) do
@@ -120,7 +99,7 @@ local function Starter(entity, id)
 end
 
 function ns.HasQuestStarts(map)
-    return quests and quests[map] ~= nil
+    return db and World.DungeonStarts(map) ~= nil
 end
 
 local function Quest(id)
@@ -142,7 +121,7 @@ function ns.QuestStarts(map, line)
     if not ns.HasQuestStarts(map) then return end
     CheckLocale()
     line(EllesmereUI.L("QuestieDB   /   Dungeon quests (all factions)"), true)
-    for _, id in ipairs(quests[map]) do
+    for _, id in ipairs(World.DungeonStarts(map)) do
         local status = C_QuestLog.IsQuestFlaggedCompleted(id) and EllesmereUI.L("[Done]") .. " "
             or C_QuestLog.GetLogIndexForQuestID(id) and EllesmereUI.L("[Log]") .. " " or ""
         local quest = Quest(id)

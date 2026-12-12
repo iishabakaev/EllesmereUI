@@ -183,7 +183,7 @@ local function Build()
     bg:SetColorTexture(0.045, 0.055, 0.067, 0.98)
     E.PP.CreateBorder(panel, 0.25, 0.28, 0.3, 1)
     Label(panel, 14, 14, 155, EllesmereUI.L("Market"), 16):SetTextColor(E.GetAccentColor())
-    if E.OpenNearbyService and GetLibQuestieDB then
+    if E.HasNearbyServices and E.HasNearbyServices() then
         Button(175, 10, 142, "Find auctioneer", function() E.OpenNearbyService("AUCTIONEER") end)
     end
     Button(325, 10, 78, "Settings", function() E.OpenPlugin(addon) end)

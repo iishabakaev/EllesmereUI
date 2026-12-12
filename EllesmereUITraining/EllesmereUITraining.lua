@@ -351,7 +351,7 @@ local function Build()
     local title = Text(p, 14, 14, 98, 17)
     title:SetText(EllesmereUI.L("Training"))
     title:SetTextColor(EUI.GetAccentColor())
-    if EUI.OpenNearbyService and GetLibQuestieDB then
+    if EUI.HasNearbyServices and EUI.HasNearbyServices() then
         Button("Find trainer", 118, 10, 112, function() EUI.OpenNearbyService("TRAINER") end)
     end
     Text(p, 235, 16, 65, 12, "RIGHT"):SetText(EllesmereUI.L("Search"))

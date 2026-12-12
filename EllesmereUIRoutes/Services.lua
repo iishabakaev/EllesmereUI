@@ -1,16 +1,17 @@
 if EUI_CLIENT_BLOCKED then return end
 local addon, ns = ...
+local World = ns.WorldData
 local npc, masks, serviceMask, areas, faction, byArea, flags
 local ids, processed, total, cachedMap, rows
 
 local function Begin()
-    if not GetLibQuestieDB then return end
+    if not World.HasQuestie() then return end
     local side = UnitFactionGroup("player")
     if issecretvalue(side) or (side ~= "Alliance" and side ~= "Horde") then return end
-    local db = GetLibQuestieDB(6, addon)
+    local db = World.Questie(addon)
     if not db then return end
     faction = side == "Alliance" and "A" or "H"
-    npc, areas, byArea = db.Npc, ns.Areas(), {}
+    npc, areas, byArea = db.Npc, World.Areas(), {}
     for _, area in pairs(areas) do byArea[area] = {} end
 
     -- QuestieDB publishes different masks for each ruleset.
@@ -31,8 +32,6 @@ local function Begin()
     for _, pair in ipairs(masks) do
         if pair[1] then serviceMask = bit.bor(serviceMask, pair[1]) end
     end
-    ids = npc.GetAllIds()
-    processed, total = 0, #ids
 end
 
 function ns.ServiceFlag(key)
@@ -40,28 +39,32 @@ function ns.ServiceFlag(key)
 end
 
 -- Keep only IDs until the player opens a zone. Spawn lists are caller-owned copies.
-function ns.ServiceBatch()
-    if not npc then Begin() end
-    if not npc then return true, 0, 0 end
-    if not ids then return true, total, total end
-    local last = math.min(processed + 64, total)
-    for i = processed + 1, last do
-        local id = ids[i]
-        if bit.band(npc.npcFlags(id) or 0, serviceMask) ~= 0 then
-            local friendly = npc.friendlyToFaction(id)
-            if friendly == faction or friendly == "AH" then
-                local spawns = npc.spawns(id)
-                if spawns then
-                    for area in pairs(spawns) do
-                        local list = byArea[area]
-                        if list then list[#list + 1] = id end
-                    end
+local function IndexService(id)
+    if bit.band(npc.npcFlags(id) or 0, serviceMask) ~= 0 then
+        local friendly = npc.friendlyToFaction(id)
+        if friendly == faction or friendly == "AH" then
+            local spawns = npc.spawns(id)
+            if spawns then
+                for area in pairs(spawns) do
+                    local list = byArea[area]
+                    if list then list[#list + 1] = id end
                 end
             end
         end
     end
-    processed = last
-    if last == total then ids = nil end
+end
+
+function ns.ServiceBatch()
+    if not npc then Begin() end
+    if not npc then return true, 0, 0 end
+    if not total then
+        ids = World.StartIndex(npc)
+        if not ids then return false, 0, 0 end
+        processed, total = 0, #ids
+    end
+    if not ids then return true, total, total end
+    processed = World.Batch(ids, processed, IndexService)
+    if processed == total then ids = nil end
     return not ids, processed, total
 end
 
@@ -88,8 +91,7 @@ function ns.Services(map)
     if not area then return rows end
     local seen = {}
     for _, id in ipairs(byArea[area]) do
-        local spawns = npc.spawns(id)
-        local points = spawns and spawns[area]
+        local points = World.Points(npc, id, area)
         if points then
             local label, flags = Label(id)
             for _, point in ipairs(points) do

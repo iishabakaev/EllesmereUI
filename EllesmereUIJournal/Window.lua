@@ -215,13 +215,13 @@ local function Build()
     title:SetText(EllesmereUI.L("Dungeon Journal"))
     title:SetTextColor(EUI.GetAccentColor())
     local sourceButton, running
-    if GetLibQuestieDB then
+    if ns.WorldData.HasQuestie() then
         local function Load(token)
             if running ~= token then return end
             local text, more = ns.IndexSources()
             sourceButton.label:SetText(text)
             if more then
-                C_Timer.After(0, function() Load(token) end)
+                RunNextFrame(function() Load(token) end)
             else
                 running = nil
                 sourceButton:Disable()
@@ -267,6 +267,10 @@ local function Build()
     collapse = function(folded)
         if window.folded == folded then return end
         window.folded = folded
+        if folded and running then
+            running = nil
+            sourceButton.label:SetText(EllesmereUI.L("Resume QuestieDB"))
+        end
         pending = nil
         search:ClearFocus()
         local width = folded and 290 or 744

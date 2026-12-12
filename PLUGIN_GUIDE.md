@@ -143,3 +143,17 @@ Starter saves the selected layout per character. It leaves permanent keybindings
 ### Existing action menus and controls
 
 For mounts or a custom set of frequently used actions, enable **EllesmereUI Quickdraw** in AddOns. In `/eui`, enable **Quickdraw**, then choose **Add Action Menu > Empty Action Menu**. Use **Add Action** to pick a mount from **Mounts** or add a usable item. Set **Action Menu Keybind** to an unused key. Hold the key, point or scroll to the desired action and release it. For ping and interact, check Starter's **Controls** tab and change assignments in the game's **Options > Keybindings**.
+
+## Два источника данных в нашей сборке
+
+**Blizzard API** работает сразу. Откройте `/euiatlas` для заданий на карте, `/euijournal quests` для заданий подземелий и `/euiroute quest` для маршрута к отслеживаемому заданию. Нужна доступная клиенту точка назначения. Прогресс берётся из игры.
+
+**QuestieDB** дополняет эти данные на Forever. Установите только [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) с API 6 в `_forever_/Interface/AddOns/QuestieDB` и включите её на экране выбора персонажа. Сам Questie не требуется. После добавления папки перезапустите клиент.
+
+| Где | Как включить | Что добавится |
+| --- | --- | --- |
+| Atlas | `/euiatlas` → **QuestieDB off** | Возможные задания, дополнительные места выполнения и сдачи. Для отключения нажмите **QuestieDB on**. |
+| Dungeon Journal | `/euijournal` → **Load QuestieDB** | Возможные задания подземелий, места выдачи и добыча. При сворачивании или закрытии индексация приостанавливается. Для продолжения нажмите **Resume QuestieDB**. |
+| Routes | `/euiroute nearby` или **Nearby** | Доступные по данным базы NPC текущей зоны, включая учителей и аукционистов. Поиск также открывается из Training, Market и Starter. |
+
+Включение источника в одном окне не включает его автоматически в других. Общий индекс хранится до перезагрузки интерфейса. Для проверки чистого варианта отключите QuestieDB на экране выбора персонажа и перезагрузите интерфейс. Не сравнивайте расход памяти двух режимов в одной сессии после загрузки базы.
