@@ -22,6 +22,16 @@ local function Money(price)
     return ("%dg %02ds %02dc"):format(math.floor(price / 10000), math.floor(price / 100) % 100, price % 100)
 end
 
+local function ItemName(offer)
+    local name = offer.name
+    if not name or name == "" or name == tostring(offer.id) then
+        name = C_Item.GetItemNameByID(offer.id)
+        if not name or name == "" then return end
+        offer.name = name
+    end
+    return name
+end
+
 local function Draw()
     local pages = math.max(1, math.ceil(#items / perPage))
     page = math.max(1, math.min(page, pages))
@@ -33,7 +43,7 @@ local function Draw()
         row.offer = offer
         row:SetShown(offer ~= nil)
         if offer then
-            row.name:SetText((list[offer.id] and marker or "") .. offer.name)
+            row.name:SetText((list and list[offer.id] and marker or "") .. (ItemName(offer) or ("#" .. offer.id)))
             row.price:SetText(Money(offer.price))
             local note = ""
             if offer.quantity then
@@ -74,7 +84,8 @@ function M.ShowTab(key, listings, preview, keepPage)
         M.Status(M.metric and EllesmereUI.Lf("%d upgrades by %s. Rescan after gear or filter changes.", #items, E.L(metrics[M.metric]))
             or EllesmereUI.L("Full scan checks usable gear against your equipped items."))
     elseif key == "Shopping" then
-        M.Status(EllesmereUI.L("Last seen unit prices. Change since previous quote. Hover for date."))
+        M.Status(source and EllesmereUI.L("Last seen unit prices. Change since previous quote. Hover for date.")
+            or EllesmereUI.L("Shopping unavailable until your faction is known."))
     elseif key == "Listings" then
         M.Status(EllesmereUI.L("Your unit buyouts vs. search or scan. All variants combined."))
     elseif M.partial then
@@ -121,11 +132,16 @@ end
 local function SelectItem(row, button)
     local offer = row.offer
     if button == "RightButton" then
-        M.ToggleItem(offer.quote or offer)
+        if not M.ToggleItem(offer.quote or offer) then
+            M.Status(EllesmereUI.L("Shopping unavailable until your faction is known."))
+            return
+        end
         if current == "Shopping" then M.ShowTab(current) else Draw() end
     else
-        search:SetText(offer.name)
-        M.Search(offer.name)
+        local name = ItemName(offer)
+        if not name then return E.OpenMarketItem(offer.id) end
+        search:SetText(name)
+        M.Search(name)
     end
 end
 
@@ -268,7 +284,8 @@ local function Open()
     panel:RegisterEvent("OWNED_AUCTIONS_UPDATED")
     panel:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     panel:Show()
-    M.ShowTab(next(M.Shopping()) and "Shopping" or "Search")
+    local list = M.Shopping()
+    M.ShowTab(list and next(list) and "Shopping" or "Search")
 end
 
 E.OpenMarket = Open

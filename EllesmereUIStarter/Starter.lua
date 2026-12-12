@@ -83,7 +83,7 @@ end
 function ns.KeyLabel(row)
     if row.native then return row.key or EllesmereUI.L("Unbound") end
     if row.passive then return EllesmereUI.L("Passive") end
-    if row.pet and not row.kind then return EllesmereUI.L("Add to pet bar") end
+    if row.petLearned and not row.kind then return EllesmereUI.L("Add to pet bar") end
     if not row.kind then return row.role == "Supplies" and EllesmereUI.L("Missing") or EllesmereUI.L("Not learned") end
     if not row.key then return EllesmereUI.L("Click") end
     if ns.Conflict(row.key) then return EllesmereUI.Lf("%s (busy)", row.key) end

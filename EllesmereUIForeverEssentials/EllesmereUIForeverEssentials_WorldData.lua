@@ -8,6 +8,14 @@ local Blizzard = {}
 local World = { Blizzard = Blizzard }
 E._WorldData, ns.WorldData = World, World
 
+function Blizzard.RequestOffers(map, info)
+    if not (C_QuestLine and C_QuestLine.RequestQuestLinesForMap and MapUtil and MapUtil.ShouldMapTypeShowQuests) then return end
+    info = info or C_Map.GetMapInfo(map)
+    if info and MapUtil.ShouldMapTypeShowQuests(info.mapType) then
+        C_QuestLine.RequestQuestLinesForMap(map)
+    end
+end
+
 -- Player state is always live. Never cache quest progress or eligibility.
 function Blizzard.MapQuests(map, add, supplement)
     local log = C_QuestLog

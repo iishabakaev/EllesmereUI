@@ -19,7 +19,7 @@ Baseline `a1cfe1959`. Applies to six plugin folders and their integration with F
 
 ## Shared interaction
 
-- **S1 — Use the suite's controls.** Use `RegisterEscapeClose` after installing window scripts for every window, respect the configured accent for active controls and player markers, preserve semantic colors, and keep search text and focus from leaking after close. Match the existing EUI tooltip and options patterns.
+- **S1 — Use the suite's controls.** Use `RegisterEscapeClose` after installing window scripts for every planner window. Exclude the persistent secure Starter dock from Escape handling. Respect the configured accent for active controls and player markers, preserve semantic colors, and keep search text and focus from leaking after close. Match the existing EUI tooltip and options patterns.
 - **S2 — Fit and translate.** Fit all windows inside small UIParent dimensions. Use `MakeStyledButton` for ordinary toolbar actions, leaving custom selectable rows, tabs and map pins intact. Localize visible plugin controls and messages through `EllesmereUI.L` and `EllesmereUI.Lf`. Keep slash arguments, lookup keys and external names stable.
 
 ## Atlas
@@ -33,7 +33,7 @@ Baseline `a1cfe1959`. Applies to six plugin folders and their integration with F
 | --- | --- | --- |
 | Partial search vs. full scan | Treat Find as a single snapshot. Keep the scan for missing listings. | Find a different item after a scan. The original listing still shows the scan quote. Unrequested events leave the tab unchanged. |
 | Live history vs. low idle cost | Fold records, Close stops. Redraw only when visible. | Ten updates to one roll in one frame yield one saved record and at most one details rebuild. |
-| Search vs. paging | Existing page reset stays. Reconcile selection with the visible matches only when filtering. | A previously selected late match cannot leave the first filtered page showing unrelated details. |
+| Search vs. paging | Existing page reset stays. Reconcile selection when filtering or when the selected row disappears. Intentional scrolling alone keeps the selection. | A previously selected late match cannot leave the first filtered page showing unrelated details. |
 | Optional data vs. map usability | Native data remains usable without the database or readable character filters. | No map on open, retry, missing level, secret race and high-density drops each have a safe result. |
 | Budget vs. eligibility | Separate estimates from confirmed trainer prices. | Revisit after a missing tooltip, learn the spell and check that it leaves both totals. |
 | Styled tabs vs. persistent selection | Keep a selected marker independent of label hover animations. Use EUI's Escape handler once per window. | Select a tab, hover and leave. Verify selection, Escape and reopening. |
@@ -95,10 +95,10 @@ These decisions refine the earlier acceptance checks. Keep six optional addons. 
 
 ### Market, Training and Starter
 
-- M3. Bound the wait for browse, owned auctions and replication. On timeout, release the request and explain how to retry. Ignore stale callbacks after completion, cancellation or another request. A working scan batch must never expire. Never change the current tab on a late response.
+- M3. Bound the wait for browse, owned auctions and replication. On timeout, release the request and explain how to retry. Ignore stale callbacks after completion, cancellation or another request. A working scan batch must never expire. Never change the current tab on a late response. Blizzard provides no request ID for browse events, so this guarantee applies to our own delayed callbacks.
 - M4. Prepare a sorted Search view once per snapshot with bounded work for full scans. Reuse it until replacement or close. When prices change during Shopping, update the visible list and keep the page in range. No automatic searches.
 - T3. Coalesce learned spell and level refreshes for the visible planner independently of chat reminders. Closing the window must release UI-only subscriptions.
-- S3. Alt-click an unlearned Starter skill to look up its localized name in Training when installed. Keep the existing setup path if recording is disabled. Normal clicks and skipped skills remain unchanged.
+- S3. Alt-click an unlearned player skill in Starter to look up its localized name in Training when installed. Keep the existing setup path if recording is disabled. Normal clicks and skipped skills remain unchanged.
 - S4. Remember the dock anchor per character, clamp it and provide a reset. If combat begins mid-drag, defer the stop or reset through CombatQueue. Test reload, reset and combat without editing protected frames.
 
 ### Navigation and Journal
@@ -134,3 +134,17 @@ Atlas, Journal and Routes include the same WorldData file. The first caller publ
 - Atlas and Journal share a single pass over quest IDs. Keep IDs for supported areas only. Areas of one dungeon share an ordered bucket. Resolve details on demand. Index loot only for Journal and services only for Routes. Reuse up to 128 small spawn lists in the most recently requested area, with at most 64 points per entry. A zone change replaces this cache.
 - Each index batch processes at most 64 records. Quest, item and service workers share a soft 1 ms frame budget. Charge enumeration as well as row decoding. A single provider call cannot be interrupted. The budget excludes UI rendering and live game API calls.
 - Exercise all three plugins together, without QuestieDB, with a missing contract and with a compatible mock. For 10,031 synthetic quests expect one enumeration and 10,031 area reads across both consumers. Simulate an expensive enumeration, a second consumer in the same frame, a zone change, a collision and two areas for one dungeon. Check live performance separately.
+
+## Final integration review
+
+These acceptance checks apply to the existing six plugins. A shared data source does not require the other planners to be enabled.
+
+| Area | Behavior and regression check |
+| --- | --- |
+| Atlas | With QuestieDB off and an empty native offer cache, request eligible map data. Repaint on delivery and re-request on invalidation. Do no work after close. |
+| Market quotes | Retain the lowest valid unit price even when its item name is missing. Resolve the name independently. Never submit the numeric placeholder as a text query. |
+| Market ownership | Keep shopping lists scoped to confirmed ruleset and faction on Forever. Missing, secret or neutral faction data must not create a shared fallback list or report an item as saved. |
+| Training | A zero cost is free. A missing cost remains unknown. Include only known amounts in totals and show how many costs are missing in the planner and reminders. A later visit can fill the gap. |
+| Starter | Distinguish an unlearned pet ability, a learned ability missing from the pet bar and a usable pet action. None should open the player trainer search. |
+| Journal | If the selected row disappears, choose a visible replacement after clamping the scroll position. Reset the details offset. Preserve selection when scrolling manually. |
+| Registration | Validate each manifest alone, all six in two load orders and the retail pair against the suite's registration code. Search prebuild must not open windows or fetch optional data. |

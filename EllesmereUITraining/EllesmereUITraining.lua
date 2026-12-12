@@ -71,7 +71,7 @@ local function Capture()
             data.skills[key] = {
                 spell = spell,
                 key = key, kind = kind, name = name, rank = rank, icon = icon,
-                level = level or 0, cost = GetTrainerServiceCost(i) or 0,
+                level = level or 0, cost = GetTrainerServiceCost(i),
                 state = state, source = source, req = table.concat(req, ", "),
             }
             live[key] = i
@@ -129,8 +129,20 @@ local function Status(s, skipped, level)
 end
 
 local function Price(cost, pet)
+    if cost == nil then return EllesmereUI.L("Unknown cost") end
     if pet then return TRAINING_POINTS_ABBREV:format(tostring(cost)) end
     return C_CurrencyInfo.GetCoinTextureString(cost)
+end
+
+local function Total(cost, missing, points)
+    local text = Price(cost)
+    if points and points > 0 then text = text .. "   " .. Price(points, true) end
+    if missing > 0 then
+        local note = EllesmereUI.Lf("%d unknown", missing)
+        if cost == 0 and (not points or points == 0) then return note end
+        return text .. " + " .. note
+    end
+    return text
 end
 
 local function HideTip()
@@ -145,7 +157,7 @@ local function ShowTip(row)
     if not s then return end
     tipOwner = row
     local index = live and live[s.key]
-    local cost = s.cost and Price(s.cost, s.kind == PET)
+    local cost = not s.recipe and Price(s.cost, s.kind == PET)
     local tip = Visit(Data(), s) and EllesmereUI.L("Alt-click to route to your last visit (approximate).")
     if index and not InCombatLockdown() then
         GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -195,7 +207,7 @@ local function Paint()
             else
                 row.status:SetTextColor(.77, .77, .77)
             end
-            row.price:SetText(s.cost and s.state ~= "used" and Price(s.cost, s.kind == PET) or "")
+            row.price:SetText(not s.recipe and s.state ~= "used" and Price(s.cost, s.kind == PET) or "")
         end
     end
 end
@@ -206,9 +218,9 @@ local function Refresh()
     local data = Data()
     if not data then return end
     local query, level = strlower(p.search:GetText()), Level()
-    local copper, points, count = 0, 0, 0
-    local nextLevel, nextCost
-    local estimates, estimatedCost = 0, 0
+    local copper, points, count, missing = 0, 0, 0, 0
+    local nextLevel, nextCost, nextMissing
+    local estimates, estimatedCost, estimateMissing = 0, 0, 0
     local skills = data.skills
     if p.tab == "recipes" then skills = recipes or {} end
     wipe(p.list)
@@ -219,27 +231,31 @@ local function Refresh()
             s.source .. " " .. (s.req or "")):find(query, 1, true)) then
             local order = Status(s, data.skipped, level)
             p.list[#p.list + 1] = { order = order, skill = s }
-            if order == 1 and s.cost then
+            if order == 1 and not s.recipe then
                 count = count + 1
-                if s.kind == PET then points = points + s.cost else copper = copper + s.cost end
+                if s.cost == nil then missing = missing + 1
+                elseif s.kind == PET then points = points + s.cost
+                else copper = copper + s.cost end
             elseif order == 2 then
-                estimates, estimatedCost = estimates + 1, estimatedCost + s.cost
+                estimates = estimates + 1
+                if s.cost then estimatedCost = estimatedCost + s.cost else estimateMissing = estimateMissing + 1 end
             elseif order == 3 then
-                if not nextLevel or s.level < nextLevel then nextLevel, nextCost = s.level, 0 end
-                if s.level == nextLevel then nextCost = nextCost + s.cost end
+                if not nextLevel or s.level < nextLevel then nextLevel, nextCost, nextMissing = s.level, 0, 0 end
+                if s.level == nextLevel then
+                    if s.cost then nextCost = nextCost + s.cost else nextMissing = nextMissing + 1 end
+                end
             end
         end
     end
     table.sort(p.list, Sort)
-    p.estimate:SetText(estimates > 0 and EllesmereUI.Lf("Check now (%d)   Estimated cost %s", estimates, Price(estimatedCost)) or "")
+    p.estimate:SetText(estimates > 0 and EllesmereUI.Lf("Check now (%d)   Estimated cost %s", estimates, Total(estimatedCost, estimateMissing)) or "")
     if p.tab == "recipes" then
         p.summary:SetText(EllesmereUI.L("Open your profession, then click Recipes to refresh."))
     elseif #p.list == 0 then
         p.summary:SetText(EllesmereUI.L("Visit a trainer with all filters checked, or clear your search."))
     else
-        local total = EllesmereUI.L("Available") .. " (" .. count .. ")   " .. Price(copper)
-        if points > 0 then total = total .. "   " .. Price(points, true) end
-        if nextLevel then total = total .. "    " .. EllesmereUI.Lf("Level %d", nextLevel) .. "   " .. Price(nextCost) end
+        local total = EllesmereUI.L("Available") .. " (" .. count .. ")   " .. Total(copper, missing, points)
+        if nextLevel then total = total .. "    " .. EllesmereUI.Lf("Level %d", nextLevel) .. "   " .. Total(nextCost, nextMissing) end
         p.summary:SetText(total)
     end
     Paint()
@@ -431,15 +447,16 @@ end
 local function Remind(level)
     local data = Data()
     if not data or not level then return end
-    local total, count = 0, 0
+    local total, count, missing = 0, 0, 0
     for key, s in pairs(data.skills) do
         if s.kind == GENERAL and s.level == level and s.req == "" and not data.skipped[key] and s.state ~= "used" then
-            total, count = total + s.cost, count + 1
+            count = count + 1
+            if s.cost then total = total + s.cost else missing = missing + 1 end
         end
     end
     if count > 0 then
         EUI.Print(EllesmereUI.L("Training") .. "  " ..
-            EllesmereUI.Lf("Skills to check at your trainer: %d", count) .. "  " .. Price(total) .. "  /euitrain")
+            EllesmereUI.Lf("Skills to check at your trainer: %d", count) .. "  " .. Total(total, missing) .. "  /euitrain")
     end
 end
 

@@ -200,6 +200,7 @@ local function Visit(id)
     map, selected, offset = id, nil, 0
     MapControls(true)
     title:SetText(info.name)
+    ns.WorldData.Blizzard.RequestOffers(map, info)
     Refresh()
 end
 
@@ -347,7 +348,11 @@ local function Build()
         b:Hide()
         rows[i] = b
     end
-    frame:SetScript("OnEvent", function(_, event)
+    frame:SetScript("OnEvent", function(_, event, requestRequired)
+        if event == "QUESTLINE_UPDATE" and requestRequired then
+            if map then ns.WorldData.Blizzard.RequestOffers(map) end
+            return
+        end
         if event == "PLAYER_STOPPED_MOVING" then
             if map then Player() end
             return
@@ -367,6 +372,7 @@ local function Build()
         title:SetTextColor(EUI.GetAccentColor())
         self:RegisterEvent("QUEST_LOG_UPDATE")
         self:RegisterEvent("QUEST_POI_UPDATE")
+        if C_QuestLine and C_QuestLine.GetAvailableQuestLines then self:RegisterEvent("QUESTLINE_UPDATE") end
         self:RegisterEvent("PLAYER_STOPPED_MOVING")
         Home()
     end)

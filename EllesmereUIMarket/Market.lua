@@ -11,13 +11,18 @@ end
 function M.Shopping()
     local db = M.Settings()
     local key = E.RealmGroupName() or GetRealmName()
-    if E.IS_FOREVER then key = key .. ":" .. UnitFactionGroup("player") end
+    if E.IS_FOREVER then
+        local side = UnitFactionGroup("player")
+        if issecretvalue(side) or (side ~= "Horde" and side ~= "Alliance") then return end
+        key = key .. ":" .. side
+    end
     db.markets = db.markets or {}
     db.markets[key] = db.markets[key] or {}
     return db.markets[key]
 end
 
 local function Remember(entry, offer)
+    if offer.name then entry.name = offer.name end
     if entry.time ~= offer.time or entry.price ~= offer.price then
         if entry.price ~= offer.price then entry.previous = entry.price end
         entry.price, entry.time = offer.price, offer.time
@@ -26,6 +31,7 @@ end
 
 function M.ToggleItem(offer)
     local list = M.Shopping()
+    if not list then return false end
     if list[offer.id] then
         list[offer.id] = nil
     else
@@ -33,10 +39,12 @@ function M.ToggleItem(offer)
         list[offer.id] = entry
         Remember(entry, offer)
     end
+    return true
 end
 
 local function UpdateList(offers)
     local list = M.Shopping()
+    if not list then return end
     for id, entry in pairs(list) do
         if offers[id] then Remember(entry, offers[id]) end
     end
@@ -154,7 +162,7 @@ function M.Browse()
         local id = key.itemID
         if id > 0 and (key.battlePetSpeciesID or 0) == 0 and price > 0 and (not offers[id] or price < offers[id].price) then
             local info = AH.GetItemKeyInfo(key)
-            offers[id] = { id = id, name = info and info.itemName or C_Item.GetItemNameByID(id) or tostring(id),
+            offers[id] = { id = id, name = info and info.itemName or C_Item.GetItemNameByID(id),
                 price = price, time = now }
         end
     end
@@ -184,7 +192,7 @@ function M.ReadListings()
             local quote = (M.results and M.results[id]) or (M.scan and M.scan[id])
             local unit = math.ceil(price / auction.quantity)
             listings[#listings + 1] = {
-                id = id, name = C_Item.GetItemNameByID(id) or tostring(id), link = auction.itemLink,
+                id = id, name = C_Item.GetItemNameByID(id), link = auction.itemLink,
                 price = unit, time = now, quantity = auction.quantity, quote = quote,
                 fromScan = quote and M.scan and quote == M.scan[id],
             }
@@ -317,6 +325,7 @@ function M.ReadScan()
     local index, rows = 0, {}
     local function Finish(sorted)
         M.running = nil
+        for _, winner in pairs(winners) do winner.name = offers[winner.id].name end
         if snapshot and settings.sharePrices then Publish(snapshot, now) end
         M.scan, M.upgrades, M.metric = offers, winners, metric
         DisplayResults(offers, sorted)
@@ -328,13 +337,14 @@ function M.ReadScan()
         local stop = math.min(index + 150, count)
         while index < stop do
             local name, _, stack, _, usable, _, _, _, _, buyout, _, _, _, _, _, _, id = AH.GetReplicateItemInfo(index)
-            if name and id and id > 0 and stack and stack > 0 and buyout and buyout > 0 and id ~= 82800 then
+            if id and id > 0 and stack and stack > 0 and buyout and buyout > 0 and id ~= 82800 then
                 local price = math.ceil(buyout / stack)
                 local offer = offers[id]
                 if not offer then
-                    offer = { id = id, name = name, time = now }
+                    offer = { id = id, time = now }
                     offers[id], rows[#rows + 1] = offer, offer
                 end
+                if not offer.name and name and name ~= "" then offer.name = name end
                 if not offer.price or price < offer.price then
                     offer.price = price
                     if snapshot then snapshot[id] = price end

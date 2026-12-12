@@ -21,9 +21,9 @@ local function AddSpell(rows, action, known, key)
     local id, name, _, passive = ns.ResolveSpell(action, known)
     local row = { name = name or C_Spell.GetSpellName(action.id) or action.label,
         role = action.role, spell = id or action.id, key = key, passive = passive or action.passive,
-        profession = action.profession }
+        profession = action.profession, pet = action.pet }
     if id and action.pet then
-        row.pet = true
+        row.petLearned = true
         rows.petSpells = rows.petSpells or {}
         rows.petSpells[id] = row
     elseif id and not row.passive then

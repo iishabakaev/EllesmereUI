@@ -54,9 +54,13 @@ local function Paint(f, active)
     end
 end
 
+local function ClampOffset(rows, offset)
+    return math.max(0, math.min(offset, #rows - count))
+end
+
 local function Display(pane, offset)
     local rows = pane.data
-    offset = math.max(0, math.min(offset, #rows - count))
+    offset = ClampOffset(rows, offset)
     pane.offset = offset
     for i, button in ipairs(pane.rows) do
         local row = rows[offset + i]
@@ -91,7 +95,7 @@ local function Refresh(reset)
             if row.key == selected then current = row end
         end
     end
-    current = current or rows[1]
+    current = current or rows[ClampOffset(rows, left.offset) + 1]
     if not current or current.key ~= selected then reset = true end
     selected = current and current.key
     left.data = rows
