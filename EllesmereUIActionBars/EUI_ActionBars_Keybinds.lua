@@ -18,6 +18,21 @@ local I = ns._internals
 local BAR_CONFIG = I.BAR_CONFIG
 local BAR_SLOT_OFFSETS, barFrames, BINDING_MAP = I.BAR_SLOT_OFFSETS, I.barFrames, I.BINDING_MAP
 
+-- Used on hover by Starter. Read the command map, never the secure button's
+-- action, which can change with paging while the binding stays the same.
+function EllesmereUI.ActionBarBindingLabel(command)
+    if issecretvalue(command) or type(command) ~= "string" then return end
+    for _, info in ipairs(BAR_CONFIG) do
+        local prefix = BINDING_MAP[info.key]
+        if prefix and command:sub(1, #prefix) == prefix then
+            local index = tonumber(command:sub(#prefix + 1))
+            if index and barButtons[info.key] and barButtons[info.key][index] then
+                return EllesmereUI.Lf("%s - Button %d", EllesmereUI.L(info.label), index)
+            end
+        end
+    end
+end
+
 -------------------------------------------------------------------------------
 --  Keybind System: ALL standard-bar slots (empowered spells included) bind to
 --  native commands (ACTIONBUTTON1 etc.) -- the engine pairs press/release

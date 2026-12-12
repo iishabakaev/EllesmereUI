@@ -78,6 +78,7 @@ I.paintedPanelOpenSetters[#I.paintedPanelOpenSetters + 1] = function(v) _painted
 -------------------------------------------------------------------------------
 local function StartAddon()
     RegisterPawnIntegration()
+    if ns.SyncPluginIcons then ns.SyncPluginIcons() end
 
     -- The view the bags open on (DB now available): the Default Selected Bag
     -- while its sidebar row shows (GetDefaultBagType)

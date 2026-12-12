@@ -835,6 +835,7 @@ end
 -- Profile switch: the categories (Junk with them) and the header icons follow the new profile
 function EUI_Bags:OnProfileApplied()
     self.InvalidateSetCategories()
+    if ns.SyncPluginIcons then ns.SyncPluginIcons() end
     self:SyncHeaderIcons()
     if self:IsShown() then self:RefreshInventory() end
     ns.RefreshOpenBank()

@@ -1,6 +1,7 @@
 if EUI_CLIENT_BLOCKED then return end
 local addon, ns = ...
 local EUI = EllesmereUI
+local view
 if not (EUI and EUI.RegisterPlugin) then return end
 local frame, canvas, title, status, search, source, map
 local rows, entries, filtered, selected, offset
@@ -11,7 +12,7 @@ local colors = { ["?"] = "75eb9e", ["*"] = "80cfff", ["!"] = "ffd15b", ["~"] = "
 
 local function Text(parent, size)
     local fs = parent:CreateFontString(nil, "OVERLAY")
-    EUI.ApplyModuleFont(fs, EUI.GetFontPath("essentials"), size, "essentials")
+    if view then view:Font(fs, size) else EUI.ApplyModuleFont(fs, EUI.GetFontPath("essentials"), size, "essentials") end
     fs:SetWordWrap(false)
     return fs
 end
@@ -278,7 +279,7 @@ local function Build()
     title:SetPoint("TOPLEFT", 14, -14)
     title:SetWidth(218)
     title:SetJustifyH("LEFT")
-    title:SetTextColor(EUI.GetAccentColor())
+    if view then view:Accent(title) else title:SetTextColor(EUI.GetAccentColor()) end
     filterButton = Button(frame, "All quests", 115, 26, function()
         if not map then return end
         activeOnly, selected, offset = not activeOnly, nil, 0
@@ -298,10 +299,10 @@ local function Build()
         source:SetPoint("TOPLEFT", 644, -9)
     end
     Button(frame, "Close", 74, 26, function() frame:Hide() end):SetPoint("TOPRIGHT", -12, -9)
-    local view = CreateFrame("Frame", nil, frame)
-    view:SetPoint("TOPLEFT", 12, -46)
-    view:SetSize(620, 414)
-    canvas = ns.CreateCanvas(view, Visit, Waypoint)
+    local viewport = CreateFrame("Frame", nil, frame)
+    viewport:SetPoint("TOPLEFT", 12, -46)
+    viewport:SetSize(620, 414)
+    canvas = ns.CreateCanvas(viewport, Visit, Waypoint)
     canvas.player = Text(canvas, 20)
     canvas.player:SetText("@")
     canvas.player:Hide()
@@ -317,7 +318,7 @@ local function Build()
     search = CreateFrame("EditBox", nil, frame)
     search:SetPoint("TOPLEFT", 644, -46)
     search:SetSize(246, 30)
-    search:SetFontObject(ChatFontNormal)
+    if view then view:Font(search, 13) else search:SetFontObject(ChatFontNormal) end
     search:SetAutoFocus(false)
     search:SetTextInsets(7, 7, 0, 0)
     Fill(search, 0.12, 0.15, 0.17)
@@ -383,20 +384,68 @@ local function Build()
         search:SetText("")
         EUI.HideWidgetTooltip()
     end)
+    if view then view:Attach(frame) end
     EUI.RegisterEscapeClose(frame)
 end
 
 local function Open()
     if not frame then Build() end
+    if view then
+        activeOnly = view:Prefs().activeOnly
+        filterButton.text:SetText(activeOnly and EllesmereUI.L("Active only") or EllesmereUI.L("All quests"))
+    end
     frame:Show()
 end
 
 function EUI.OpenQuestAtlas()
     if frame and frame:IsShown() then frame:Raise() else Open() end
 end
+
+function EUI.ShowAtlasQuest(id)
+    if InCombatLockdown() or issecretvalue(id) or type(id) ~= "number" or id <= 0 then return end
+    local zone = C_Map.GetBestMapForUnit("player")
+    local destination, x, y = ns.WorldData.Blizzard.Waypoint(id, zone)
+    destination = destination or zone
+    EUI.OpenQuestAtlas()
+    if destination and destination ~= map then Visit(destination) end
+    if not map or (destination and map ~= destination) then return end
+    search:SetText(tostring(id))
+    -- GetNextWaypoint can resolve a destination before the zone POIs arrive.
+    -- Keep this point only until the next live refresh.
+    if #filtered == 0 and not issecretvalue(x) and not issecretvalue(y)
+        and x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
+        local kind = C_QuestLog.IsComplete(id) and "?" or "*"
+        entries[#entries + 1] = { id = id, title = ns.Title(id, useDB), kind = kind,
+            icon = "|cff" .. colors[kind] .. kind .. "|r", points = { { x = x, y = y } } }
+    end
+    selected = id
+    Filter()
+    if selected then
+        for _, entry in ipairs(filtered) do
+            if entry.id == id then
+                local point = entry.points[1]
+                canvas:Focus(point.x, point.y)
+                break
+            end
+        end
+    else
+        status:SetText(EllesmereUI.L("No quest location on this map. Try another zone."))
+    end
+end
 SLASH_ELLESMEREUIATLAS1 = "/euiatlas"
 SlashCmdList.ELLESMEREUIATLAS = function()
     if frame and frame:IsShown() then frame:Hide() else Open() end
+end
+
+if EUI.NewPluginWindow then
+    view = EUI.NewPluginWindow(addon, "Maps", "Explore", "Atlas",
+        { activeOnly=false }, function()
+        activeOnly = view:Prefs().activeOnly
+        if frame then
+            filterButton.text:SetText(activeOnly and EllesmereUI.L("Active only") or EllesmereUI.L("All quests"))
+            if frame:IsShown() then selected, offset = nil, 0; Filter() end
+        end
+    end)
 end
 
 EUI.RegisterPlugin(addon, {
@@ -407,7 +456,10 @@ EUI.RegisterPlugin(addon, {
         buildPage = function(_, parent, y)
             local _, h = EUI.Widgets:DualRow(parent, y,
                 { type = "labeledButton", text = "Quest Map", buttonText = "Open", width = 90, onClick = Open },
-                EUI.BlankRowCfg())
+                view and view:Option("toggle", "activeOnly", "Active quests on open") or EUI.BlankRowCfg())
+            if view then
+                return view:Rows(parent, y - h)
+            end
             return math.abs(y - h)
         end,
     }},

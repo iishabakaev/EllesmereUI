@@ -1,6 +1,8 @@
 if EUI_CLIENT_BLOCKED then return end
 local addon = ...
 local EUI = EllesmereUI
+local view
+local function Prefs() return view and view:Prefs() or EllesmereUIDB end
 if not (EUI and EUI.IS_FOREVER and EUI.RegisterPlugin and EUI.CharData) then return end
 
 local events = CreateFrame("Frame")
@@ -8,7 +10,7 @@ local panel, live, recipes, atTrainer, queued, tipOwner
 local GENERAL, TRADE, PET = Enum.TrainerType.General, Enum.TrainerType.Tradeskills, Enum.TrainerType.Pet
 
 local function Enabled()
-    return EllesmereUIDB and EllesmereUIDB.trainingVisits or false
+    return Prefs() and Prefs().trainingVisits or false
 end
 
 local function Data()
@@ -294,7 +296,7 @@ end
 
 local function Text(parent, x, y, width, size, align)
     local fs = parent:CreateFontString(nil, "OVERLAY")
-    EUI.ApplyModuleFont(fs, nil, size)
+    if view then view:Font(fs, size) else EUI.ApplyModuleFont(fs, nil, size) end
     fs:SetPoint("TOPLEFT", x, -y)
     fs:SetWidth(width)
     fs:SetWordWrap(false)
@@ -328,7 +330,7 @@ end
 
 local function WatchPlayer(visible)
     if visible then events:RegisterEvent("SPELLS_CHANGED") else events:UnregisterEvent("SPELLS_CHANGED") end
-    if visible or (Enabled() and EllesmereUIDB.trainingReminder) then
+    if visible or (Enabled() and Prefs().trainingReminder) then
         events:RegisterEvent("PLAYER_LEVEL_UP")
     else
         events:UnregisterEvent("PLAYER_LEVEL_UP")
@@ -359,6 +361,7 @@ local function Build()
         wipe(p.list)
         for _, row in ipairs(p.rows) do row.skill = nil end
     end)
+    if view then view:Attach(p) end
     EUI.RegisterEscapeClose(p)
     local bg = p:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
@@ -366,7 +369,7 @@ local function Build()
     EUI.PP.CreateBorder(p, 1, 1, 1, .24)
     local title = Text(p, 14, 14, 98, 17)
     title:SetText(EllesmereUI.L("Training"))
-    title:SetTextColor(EUI.GetAccentColor())
+    if view then view:Accent(title) else title:SetTextColor(EUI.GetAccentColor()) end
     if EUI.HasNearbyServices and EUI.HasNearbyServices() then
         Button("Find trainer", 118, 10, 112, function() EUI.OpenNearbyService("TRAINER") end)
     end
@@ -376,7 +379,7 @@ local function Build()
     search:SetSize(201, 25)
     search:SetPoint("TOPLEFT", 308, -10)
     search:SetAutoFocus(false)
-    search:SetFont(EUI.GetFontPath(), 13, "")
+    if view then view:Font(search, 13) else search:SetFont(EUI.GetFontPath(), 13, "") end
     search:SetTextInsets(6, 6, 0, 0)
     search:SetMaxLetters(60)
     search:SetScript("OnEscapePressed", search.ClearFocus)
@@ -432,7 +435,11 @@ local function Open(query)
     if not Enabled() then EUI.OpenPlugin(addon); return end
     if not panel then Build() end
     UpdateKnown()
-    panel:SetScale(math.min(1, UIParent:GetWidth() / 592, UIParent:GetHeight() / 541))
+    if not view then
+        panel:SetScale(math.min(1, UIParent:GetWidth() / 592, UIParent:GetHeight() / 541))
+    elseif panel:IsShown() then
+        view:Update()
+    end
     WatchPlayer(true)
     panel.search:SetText(type(query) == "string" and query or "")
     panel:Show()
@@ -476,7 +483,7 @@ local function Scan()
     if capturePending and atTrainer then Capture() end
     capturePending = nil
     RefreshPlayer()
-    if reminderLevel and Enabled() and EllesmereUIDB.trainingReminder then
+    if reminderLevel and Enabled() and Prefs().trainingReminder then
         if not panel or not panel:IsShown() then UpdateKnown() end
         Remind(reminderLevel)
     end
@@ -494,7 +501,7 @@ local function OnEvent(_, event, arg)
         Refresh()
         return
     elseif event == "PLAYER_LEVEL_UP" then
-        if EllesmereUIDB.trainingReminder then reminderLevel = tonumber(arg) end
+        if Prefs().trainingReminder then reminderLevel = tonumber(arg) end
     elseif event ~= "SPELLS_CHANGED" then
         if event == "TRAINER_SHOW" then atTrainer = true end
         if not atTrainer then return end
@@ -535,17 +542,28 @@ local function BuildPage(_, parent, y)
         { type = "toggle", text = "Remember trainer visits",
           tooltip = "Visit trainers with all filters checked. Open /euitrain to review skills and prices.",
           getValue = Enabled,
-          setValue = function(v) EllesmereUIDB.trainingVisits = v; Apply(); EUI:RefreshPage() end },
+          setValue = function(v) Prefs().trainingVisits = v; Apply(); EUI:RefreshPage() end },
         { type = "toggle", text = "Level-up reminder",
           tooltip = "Report saved general trainer skills that match your new level.",
           disabled = function() return not Enabled() end,
-          getValue = function() return EllesmereUIDB and EllesmereUIDB.trainingReminder or false end,
-          setValue = function(v) EllesmereUIDB.trainingReminder = v; Apply() end })
+          getValue = function() return Prefs() and Prefs().trainingReminder or false end,
+          setValue = function(v) Prefs().trainingReminder = v; Apply() end })
     y = y - h
     _, h = W:DualRow(parent, y,
         { type = "button", text = "Open planner", onClick = Open, disabled = function() return not Enabled() end },
         { type = "label", text = "/euitrain" })
+    if view then
+        return view:Rows(parent, y - h)
+    end
     return math.abs(y - h)
+end
+
+if EUI.NewPluginWindow then
+    view = EUI.NewPluginWindow(addon, "Planner", "Training", "Training",
+        { trainingVisits=false, trainingReminder=false }, Apply, function(p)
+        p.trainingVisits = EllesmereUIDB and EllesmereUIDB.trainingVisits == true or false
+        p.trainingReminder = EllesmereUIDB and EllesmereUIDB.trainingReminder == true or false
+    end)
 end
 
 EUI.RegisterPlugin(addon, {

@@ -1,6 +1,7 @@
 if EUI_CLIENT_BLOCKED then return end
 local addon, ns = ...
 local E = EllesmereUI
+local view
 if not (E.IS_FOREVER and E.RegisterPlugin) then return end
 local frame, search, list, steps, status, header, eta, flightButton, serviceButton
 local target, nearby, noFlight, pending, indexing, currentMap, serviceReady
@@ -13,7 +14,7 @@ end
 
 local function Label(owner, x, y, width, size)
     local fs = owner:CreateFontString(nil, "OVERLAY")
-    E.ApplyModuleFont(fs, E.GetFontPath("essentials"), size, "essentials")
+    if view then view:Font(fs, size) else E.ApplyModuleFont(fs, E.GetFontPath("essentials"), size, "essentials") end
     fs:SetPoint("TOPLEFT", x, -y)
     fs:SetWidth(width)
     fs:SetWordWrap(false)
@@ -132,6 +133,7 @@ end
 local modes = { road = "Road", flight = "Fly", boat = "Boat", tram = "Tram", skycutter = "Skycutter", zeppelin = "Zeppelin", hearth = "Hearthstone" }
 
 local function ReadyHome()
+    if view and view:Prefs().ignoreHome then return end
     local home = E.CharData("routeHome")
     if not home or not home.bind or InCombatLockdown() or home.bind ~= E.PlainString(GetBindLocation()) then return end
     local count = C_Item.GetItemCount(6948)
@@ -225,13 +227,15 @@ local function Pin()
     Choose(ns.Point(p.uiMapID, p.position.x, p.position.y, EllesmereUI.L("Map pin")))
 end
 
-local function Quest()
-    local id = C_SuperTrack.GetSuperTrackedQuestID()
-    if issecretvalue(id) or not id or id == 0 then return Choose(nil) end
+local function QuestPoint(id)
+    if issecretvalue(id) or type(id) ~= "number" or id <= 0 then return end
     local player = ns.Player()
     local map, x, y = ns.WorldData.Blizzard.Waypoint(id, player and player.map)
-    if not map then return Choose(nil) end
-    Choose(ns.Point(map, x, y, C_QuestLog.GetTitleForQuestID(id) or EllesmereUI.L("Quest")))
+    if map then return ns.Point(map, x, y, C_QuestLog.GetTitleForQuestID(id) or EllesmereUI.L("Quest")) end
+end
+
+local function Quest()
+    Choose(QuestPoint(C_SuperTrack.GetSuperTrackedQuestID()))
 end
 
 local function Corpse()
@@ -329,7 +333,7 @@ local function Build()
     E.PP.CreateBorder(frame, .25, .28, .3, 1)
     local title = Label(frame, 16, 15, 140, 17)
     title:SetText(EllesmereUI.L("Routes"))
-    title:SetTextColor(E.GetAccentColor())
+    if view then view:Accent(title) else title:SetTextColor(E.GetAccentColor()) end
     Button(156, 11, 94, "Map pin", Pin)
     Button(256, 11, 98, "Quest", Quest)
     Button(360, 11, 88, "Corpse", Corpse)
@@ -347,7 +351,7 @@ local function Build()
     search = CreateFrame("EditBox", nil, frame)
     search:SetPoint("TOPLEFT", 16, -58)
     search:SetSize(206, 28)
-    search:SetFont(E.GetFontPath(), 13, "")
+    if view then view:Font(search, 13) else search:SetFont(E.GetFontPath(), 13, "") end
     search:SetTextInsets(7, 7, 0, 0)
     search:SetAutoFocus(false)
     search:SetMaxLetters(80)
@@ -396,12 +400,14 @@ local function Build()
         search:SetText("")
         E.HideWidgetTooltip()
     end)
+    if view then view:Attach(frame) end
     E.RegisterEscapeClose(frame)
 end
 
 local function Open(command)
     if not frame then Build() end
     if not frame:IsShown() then
+        if view then noFlight = view:Prefs().avoidFlights end
         frame:SetScale(math.min(1, UIParent:GetWidth() / 770, UIParent:GetHeight() / 526))
         frame:Show()
         ns.Network(true)
@@ -441,6 +447,23 @@ function E.OpenTravelPlanner()
     frame:Raise()
 end
 
+-- A closed planner is no longer replanning. Do not advertise a stale step.
+function E.GetTravelGuidance()
+    local step = frame and frame:IsShown() and steps.items[1]
+    if step then return step.title .. "\n" .. step.detail end
+end
+
+function E.PlanQuestRoute(id)
+    if InCombatLockdown() then return false end
+    local point = QuestPoint(id)
+    if not point then
+        E.Print(EllesmereUI.L("No waypoint for this quest."))
+        return false
+    end
+    E.OpenTravelPlanner()
+    return Choose(point)
+end
+
 E.HasNearbyServices = ns.WorldData.HasQuestie
 
 function E.OpenNearbyService(key)
@@ -454,6 +477,14 @@ SlashCmdList.ELLESMEREUIROUTES = function(msg)
     if msg == "" and frame and frame:IsShown() then frame:Hide() else Open(msg) end
 end
 
+if E.NewPluginWindow then
+    view = E.NewPluginWindow(addon, "Travel", "Travel", "Routes",
+        { avoidFlights=false, ignoreHome=false }, function(key)
+        if not key or key == "avoidFlights" then noFlight = view:Prefs().avoidFlights end
+        if frame and frame:IsShown() then FlightMode(); Plan() end
+    end)
+end
+
 E.RegisterPlugin(addon, {
     label = "Routes", modules = {{
         key = "Travel", title = "Route Planner", pages = { "Travel" },
@@ -462,6 +493,13 @@ E.RegisterPlugin(addon, {
             local _, h = E.Widgets:DualRow(parent, y,
                 { type = "button", text = "Open planner", onClick = function() Open() end },
                 { type = "button", text = "Route to map pin", onClick = function() Open("pin") end })
+            if view then
+                y = y - h
+                _, h = E.Widgets:DualRow(parent, y,
+                    view:Option("toggle", "avoidFlights", "Avoid flights on open"),
+                    view:Option("toggle", "ignoreHome", "Ignore Hearthstone"))
+                return view:Rows(parent, y - h)
+            end
             return math.abs(y - h)
         end,
     }},

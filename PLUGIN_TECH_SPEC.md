@@ -148,3 +148,18 @@ These acceptance checks apply to the existing six plugins. A shared data source 
 | Starter | Distinguish an unlearned pet ability, a learned ability missing from the pet bar and a usable pet action. None should open the player trainer search. |
 | Journal | If the selected row disappears, choose a visible replacement after clamping the scroll position. Reset the details offset. Preserve selection when scrolling manually. |
 | Registration | Validate each manifest alone, all six in two load orders and the retail pair against the suite's registration code. Search prebuild must not open windows or fetch optional data. |
+
+## Native integration acceptance criteria
+
+These criteria apply to a matched core and plugin build with plugin API 11. The six folders remain optional. Each feature has a single owner.
+
+| Owner | Acceptance check |
+| --- | --- |
+| Core settings and windows | Search can index each loaded module without creating gameplay frames. Window controls use native widgets and Undo. Keep reset, stop and restore steps attached to their options page. Locking a window preserves the active selection and route. Position survives reopen, reset and profile switching. A visible window has a mover in Unlock Mode. |
+| Profiles | Register one namespace per addon and module. Support profile import, export, sync and spec or conditional overrides. Export position and scale with the full module. Preserve each destination’s position and scale during sync. Drop unregistered fields, tables, non-finite numbers, invalid ranges and unknown dropdown choices. Preserve false and zero. Never replay a gameplay action through a profile. |
+| Market and Training | Seed missing settings after the addon’s saved variables have loaded. Apply migrated trainer subscriptions immediately. Leave shopping records, trainer observations and session price snapshots outside shared settings. Clearing price sharing invalidates the snapshot. |
+| Starter and Action Bars | Preview the selected activity, class tree and control scheme. Require explicit activation. Keep dock placement local to the character. Identify existing owners of occupied action keys. Defer protected work in combat. |
+| Journal, Market and Bags | Use one wishlist and one upgrade calculation. With indicators disabled, skip item comparisons. Price tooltips reuse the existing Market source. |
+| Atlas, Routes and Journal | Tracker, minimap and group links must tolerate missing providers and unavailable locations. Preserve ordinary clicks. Hovering must never initiate indexing. Stop route refresh when the window closes. |
+| Quickdraw | Offer launchers for installed modules. Preserve saved slots when a plugin is disabled. Skip unavailable actions and block in combat. |
+| Verification | Check both registration orders and single plugins, packaged manifests, English and Russian labels, combat deferral, repeated show/hide, sync, Undo and override reversion. Verify actual protected actions, frame placement and text clipping in the client before upstream release. |

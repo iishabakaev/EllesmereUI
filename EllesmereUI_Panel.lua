@@ -1847,7 +1847,8 @@ local function BuildSidebar()
 
         -- Sync icon (to the left of power button, hidden for exempt/single-profile).
         -- Also hidden entirely in standalone builds (no cross-module sync surface).
-        if not IS_STANDALONE and not info.comingSoon and not info.maintenance and not info.plugin
+        if not IS_STANDALONE and not info.comingSoon and not info.maintenance
+           and (not info.plugin or EllesmereUI._HasPluginProfile(info.folder))
            and not EllesmereUI._syncExempt[info.folder] then
             local syncBtn = CreateFrame("Button", nil, btn)
             syncBtn:SetSize(15, 15)
@@ -1876,7 +1877,7 @@ local function BuildSidebar()
             local function RefreshSyncState()
                 -- Hide the sync icon for disabled modules (no live settings to sync);
                 -- same loaded check as the power button so the two stay consistent.
-                if not IsAddonLoaded(info.folder) then syncBtn:Hide(); return end
+                if not EllesmereUI.IsModuleAddonLoaded(info.folder) then syncBtn:Hide(); return end
                 -- Hide if only one profile exists
                 local profCount = 0
                 if EllesmereUIDB and EllesmereUIDB.profiles then
@@ -5749,17 +5750,15 @@ function EllesmereUI:SelectModule(folderName)
     end
     headerFrame._desc:SetText(EllesmereUI.L(config.description or ""))
     BuildTabs(config.pages, config.disabledPages, config.disabledPageTooltips)
-    -- Toolbar whitelists: the overrides icon and the inline search operate on suite data only
-    -- (override capture, search index), so they render solely for whitelisted pages -- overrides:
-    -- core modules; search: core modules + Global Settings + Appearance. Foreign/companion pages get neither. (BuildTabs unconditionally shows the search frame; gate it here.)
+    -- Native-profile plugins share the same search and override controls.
     if tabBar then
-        local core = config._euiCore == true
+        local native = config._euiCore == true or EllesmereUI._HasPluginProfile(folderName)
         if tabBar._searchFrame then
-            tabBar._searchFrame:SetShown(core or folderName == EllesmereUI.GLOBAL_KEY
+            tabBar._searchFrame:SetShown(native or folderName == EllesmereUI.GLOBAL_KEY
                 or folderName == EllesmereUI.APPEARANCE_KEY)
         end
         if tabBar._specOvBtn then
-            tabBar._specOvBtn:SetShown(core)
+            tabBar._specOvBtn:SetShown(native)
         end
     end
     local savedPage = _lastPagePerModule[folderName]
@@ -6266,7 +6265,7 @@ end
 --  (a module can opt out of the latter with searchPrebuild = false).
 --  Developer guide: PLUGINS_API.md.
 -------------------------------------------------------------------------------
-EllesmereUI.PLUGIN_API_VERSION = 10
+EllesmereUI.PLUGIN_API_VERSION = 11
 
 do
     local PREFIX          = EUI_NS.PLUGIN_PREFIX

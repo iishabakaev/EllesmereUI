@@ -240,6 +240,7 @@ local REFRESH_FNS = {
 -- to All, Appearance's Dark Mode); the map itself stays private. False for a
 -- folder that is not listed.
 function EllesmereUI.RunModuleRefresh(folder)
+    if EllesmereUI._RefreshPluginProfile(folder) then return true end
     local names = REFRESH_FNS[folder]
     if not names then return false end
     for i = 1, #names do
@@ -781,6 +782,9 @@ local function WriteLive(fkey, v)
     local folder, path = SplitFKey(fkey)
     local t = folder and DBFor(folder)
     if type(t) ~= "table" then return false end
+    if EllesmereUI._HasPluginProfile(folder) and not EllesmereUI._ValidPluginSetting(folder, path, v) then
+        return false
+    end
     -- Raid-size tier overrides are the ONE allowlisted subtree whose numeric
     -- segments are DICTIONARY keys (tier 10/15/25/30), not array indices: absent
     -- means "not customized yet", and RF's options UI fabricates sub-tables on
@@ -857,7 +861,7 @@ local function RunRefreshers(folders)
                 local fn = _G[name]
                 if fn then pcall(fn) end
             end
-        else
+        elseif not EllesmereUI._RefreshPluginProfile(f) then
             fallback = true
         end
     end

@@ -30,6 +30,8 @@ local UNLOCK_KEY = "EQT_Tracker"
 do
     local qt = ns.QT_DEFAULTS.profile.questTracker
     qt.customGroupByZone       = true
+    qt.customQuestAtlas        = false
+    qt.customQuestRoutes       = false
     qt.customWidth             = DEF_WIDTH
     qt.customMaxHeight         = DEF_HEIGHT
     qt.customGrowUp            = false     -- grows up from its bottom edge
@@ -1834,6 +1836,14 @@ local function ShowMenu(owner, questID)
     local focused = C_SuperTrack.GetSuperTrackedQuestID() == questID
     items[#items + 1] = { text = focused and EllesmereUI.L("Unfocus") or SUPER_TRACK_QUEST, noLoc = true,
         onClick = function() ToggleFocus(questID) end }
+    if Cfg("customQuestAtlas") and EllesmereUI.ShowAtlasQuest then
+        items[#items + 1] = { text = EllesmereUI.L("Show in Quest Atlas"), noLoc = true,
+            isDisabled = InCombatLockdown, onClick = function() EllesmereUI.ShowAtlasQuest(questID) end }
+    end
+    if Cfg("customQuestRoutes") and EllesmereUI.PlanQuestRoute then
+        items[#items + 1] = { text = EllesmereUI.L("Plan Quest Route"), noLoc = true,
+            isDisabled = InCombatLockdown, onClick = function() EllesmereUI.PlanQuestRoute(questID) end }
+    end
     -- Open Quest Log: the row's click goes to Blizzard's own header for the
     -- quest (clickButton), whose left click opens the quest log at it, so no
     -- addon code opens the map (that taints its pins). Only for a quest

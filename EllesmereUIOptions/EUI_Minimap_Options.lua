@@ -970,7 +970,15 @@ initFrame:SetScript("OnEvent", function(self)
                 m.openMicroMenuOnMiddleClick = v
               end }
         if EllesmereUI.IS_FOREVER then
-            _, h = W:DualRow(parent, y, middleClickCfg, { type="label", text="" })
+            _, h = W:DualRow(parent, y, middleClickCfg,
+                (EllesmereUI.OpenQuestAtlas or EllesmereUI.OpenTravelPlanner or EllesmereUI.OpenDungeonJournal) and {
+                    type="toggle", text="Navigation Shortcuts",
+                    tooltip="Add Quest Atlas, Routes and Dungeon Journal to the minimap micro menu. Ctrl-click Atlas or Routes for the focused quest.",
+                    disabled=function() return not middleClickCfg.getValue() end,
+                    disabledTooltip="Open Micro Menu on Middle Click",
+                    getValue=function() local m = MinimapDB(); return m and m.navigationShortcuts == true end,
+                    setValue=function(v) local m = MinimapDB(); if m then m.navigationShortcuts = v end end
+                } or EllesmereUI.BlankRowCfg())
         else
             local portalsRow
             portalsRow, h = W:DualRow(parent, y, portalsScaleCfg, middleClickCfg)

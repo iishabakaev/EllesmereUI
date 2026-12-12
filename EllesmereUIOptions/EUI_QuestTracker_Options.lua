@@ -917,6 +917,19 @@ initFrame:SetScript("OnEvent", function(self)
                   setValue=function(v) Set("customQuestClick", v); RefreshAll() end })
             y = y - h
 
+            if EllesmereUI.ShowAtlasQuest or EllesmereUI.PlanQuestRoute then
+                local atlas = EllesmereUI.ShowAtlasQuest and {
+                    type="toggle", text="Quest Atlas in Right-Click Menu", disabled=Off, disabledTooltip=OFF_TIP,
+                    getValue=function() return Cfg("customQuestAtlas") == true end,
+                    setValue=function(v) Set("customQuestAtlas", v) end }
+                local routes = EllesmereUI.PlanQuestRoute and {
+                    type="toggle", text="Routes in Right-Click Menu", disabled=Off, disabledTooltip=OFF_TIP,
+                    getValue=function() return Cfg("customQuestRoutes") == true end,
+                    setValue=function(v) Set("customQuestRoutes", v) end }
+                _, h = W:DualRow(parent, y, atlas or routes, (atlas and routes) or BLANK())
+                y = y - h
+            end
+
             y = y - 10
         end
 

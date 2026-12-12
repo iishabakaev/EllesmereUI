@@ -335,6 +335,19 @@ function EUILite.IsDBReady()
     return (not IS_STANDALONE) or _svLoaded
 end
 
+local function ClearLegacySV(svName)
+    -- Plugin profiles only have a virtual folder, never a legacy global.
+    if svName:sub(1, 7) == "plugin:" then return end
+    -- Child SV globals are vestigial (all data lives in EllesmereUIDB).
+    -- Wipe in-place (not replace) so WoW's SV serializer, which holds
+    -- the original table reference from load time, saves the empty table.
+    if _G[svName] and type(_G[svName]) == "table" then
+        wipe(_G[svName])
+    else
+        _G[svName] = {}
+    end
+end
+
 --- Create or open a database backed by the central EllesmereUIDB store.
 -- Returns a db object with .profile pointing to the active profile table
 -- inside EllesmereUIDB.profiles[name].addons[folder].
@@ -364,14 +377,7 @@ function EUILite.NewDB(svName, defaults, defaultToCharKey)
     end
     local profile = profileData.addons[folder]
 
-    -- Child SV globals are vestigial (all data lives in EllesmereUIDB).
-    -- Wipe in-place (not replace) so WoW's SV serializer, which holds
-    -- the original table reference from load time, saves the empty table.
-    if _G[svName] and type(_G[svName]) == "table" then
-        wipe(_G[svName])
-    else
-        _G[svName] = {}
-    end
+    ClearLegacySV(svName)
 
     -- Merge defaults into profile (fills missing keys only)
     local profileDefaults = defaults and defaults.profile
@@ -528,11 +534,7 @@ local function RerootPreSVDBs()
         db.sv = EllesmereUIDB
         db._profileName = profileName
         db.profile = profile
-        if _G[db.svName] and type(_G[db.svName]) == "table" then
-            wipe(_G[db.svName])
-        else
-            _G[db.svName] = {}
-        end
+        ClearLegacySV(db.svName)
     end
     wipe(_preSVDBs)
 end

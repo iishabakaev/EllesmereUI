@@ -793,6 +793,29 @@ initFrame:SetScript("OnEvent", function(self)
                   end }
             ); y = y - h
 
+            if BagsNS.ApplyPluginIcons and (EllesmereUI.IsJournalWanted or EllesmereUI.MarketBagGain) then
+                _, h = W:DualRow(parent, y,
+                    { type="toggle", text="Journal Wishlist Stars",
+                      tooltip="Mark items on your Dungeon Journal wishlist with a gold star.",
+                      disabled=function() return not EllesmereUI.IsJournalWanted end,
+                      disabledTooltip="EllesmereUI Journal",
+                      getValue=function() return db.profile.bagJournalStars == true end,
+                      setValue=function(v)
+                          db.profile.bagJournalStars = v
+                          BagsNS.ApplyPluginIcons()
+                      end },
+                    { type="toggle", text="Market Upgrade Arrows",
+                      tooltip="Mark gear that beats your equipped item by the Market metric and minimum gain. No auction scan required.",
+                      disabled=function() return not EllesmereUI.MarketBagGain end,
+                      disabledTooltip="EllesmereUI Market",
+                      getValue=function() return db.profile.bagMarketUpgrades == true end,
+                      setValue=function(v)
+                          db.profile.bagMarketUpgrades = v
+                          BagsNS.ApplyPluginIcons()
+                      end }
+                ); y = y - h
+            end
+
             -- Categorize Reagent Bag Items | Reagent Bag Icon
             local badges = BagsNS.BAG_REAGENT_BADGES
             local reagentBadgeValues, reagentBadgeOrder = { none = "None" }, badges.order

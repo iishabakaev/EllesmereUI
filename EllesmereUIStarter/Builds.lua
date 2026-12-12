@@ -561,6 +561,14 @@ plans.WARRIOR = function(add, rank)
 end
 
 local cachedClass, cached
+function ns.TreeNames(class)
+    local names = {}
+    if plans[class] then
+        plans[class](function(name) names[#names + 1] = EllesmereUI.L(name) end, function() end)
+    end
+    return names
+end
+
 function ns.Builds(class)
     if cachedClass == class and cached then return cached end
     local build = plans[class]

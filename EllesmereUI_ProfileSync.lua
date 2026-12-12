@@ -392,6 +392,7 @@ do
                 for _, rdb in ipairs(reg) do
                     if rdb.folder == folder then
                         if rdb._profileDefaults and rdb.profile then
+                            EllesmereUI._CleanPluginProfile(folder, rdb.profile)
                             EllesmereUI.Lite.DeepMergeDefaults(rdb.profile, rdb._profileDefaults)
                         end
                         break

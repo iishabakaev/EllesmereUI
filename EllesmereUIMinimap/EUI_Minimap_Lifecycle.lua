@@ -274,6 +274,83 @@ do
         end
     end
 
+    -- Add only plain buttons below the secure rows. Re-evaluate the active
+    -- profile on open, outside combat. No polling or plugin load dependency.
+    local function NavigationButton(action, title, questAction)
+        local btn = CreateFrame("Button", nil, menuFrame)
+        btn:SetHeight(BUTTON_H)
+        local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, .08)
+        local label = btn:CreateFontString(nil, "OVERLAY")
+        EllesmereUI.ApplyModuleFont(label, EllesmereUI.GetFontPath("minimap"), 11, "minimap")
+        label:SetPoint("LEFT", 10, 0)
+        label:SetPoint("RIGHT", -4, 0)
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+        label:SetText(title)
+        btn.label = label
+        local function Focus()
+            if not questAction or not EllesmereUI[questAction] then return end
+            local id = C_SuperTrack.GetSuperTrackedQuestID()
+            if not issecretvalue(id) and id and id > 0 then return id end
+        end
+        btn:SetScript("OnEnter", function(self)
+            if InCombatLockdown() then return end
+            local text = title
+            if action == "OpenTravelPlanner" and EllesmereUI.GetTravelGuidance then
+                local step = EllesmereUI.GetTravelGuidance()
+                if step then text = text .. "\n" .. step end
+            end
+            local id = Focus()
+            if id then
+                local name = EllesmereUI.PlainString(C_QuestLog.GetTitleForQuestID(id)) or tostring(id)
+                text = text .. "\n" .. EllesmereUI.Lf("Ctrl-click for %s", name)
+            end
+            EllesmereUI.ShowWidgetTooltip(self, text)
+        end)
+        btn:SetScript("OnLeave", EllesmereUI.HideWidgetTooltip)
+        btn:SetScript("OnClick", function()
+            if InCombatLockdown() then return end
+            EllesmereUI.HideWidgetTooltip()
+            SetMenuVisible(false)
+            local id = IsControlKeyDown() and Focus()
+            if id then EllesmereUI[questAction](id)
+            elseif EllesmereUI[action] then EllesmereUI[action]() end
+        end)
+        return btn
+    end
+
+    local baseHeight, shortcuts
+    local function LayoutNavigation()
+        local mp = EBS.db and EBS.db.profile.minimap
+        local enabled = mp and mp.navigationShortcuts
+        if not enabled and not shortcuts then return end
+        shortcuts = shortcuts or {}
+        local height = baseHeight
+        local function Add(action, title, questAction)
+            local btn = shortcuts[action]
+            if not enabled or not EllesmereUI[action] then
+                if btn then btn:Hide() end
+                return
+            end
+            if not btn then
+                btn = NavigationButton(action, title, questAction)
+                shortcuts[action] = btn
+            end
+            btn.label:SetTextColor(EllesmereUI.GetAccentColor())
+            btn:ClearAllPoints()
+            btn:SetPoint("TOPLEFT", 1, PADDING - height)
+            btn:SetPoint("TOPRIGHT", -1, PADDING - height)
+            btn:Show()
+            height = height + BUTTON_H
+        end
+        Add("OpenQuestAtlas", EllesmereUI.L("Quest Atlas"), "ShowAtlasQuest")
+        Add("OpenTravelPlanner", EllesmereUI.L("Routes"), "PlanQuestRoute")
+        Add("OpenDungeonJournal", EllesmereUI.L("Dungeon Journal"))
+        menuFrame:SetHeight(height)
+    end
+
     local function CreateMenuFrame()
         -- Never register this with the controller cursor (nor the escape
         -- proxy): it stays shown while parked off-screen, so the cursor would
@@ -390,7 +467,8 @@ do
             end
         end
 
-        menuFrame:SetSize(MENU_WIDTH, -y + PADDING)
+        baseHeight = -y + PADDING
+        menuFrame:SetSize(MENU_WIDTH, baseHeight)
         menuFrame:Show()
         SetMenuVisible(false)
     end
@@ -401,6 +479,7 @@ do
             return
         end
         if not menuFrame then CreateMenuFrame() end
+        if not menuOpen and EllesmereUI.IS_FOREVER then LayoutNavigation() end
         SetMenuVisible(not menuOpen)
     end
     EBS._ToggleMicroMenu = ToggleMicroMenu

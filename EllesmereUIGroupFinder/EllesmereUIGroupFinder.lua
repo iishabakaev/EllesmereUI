@@ -18,6 +18,7 @@ local DEFAULTS = {
     padding          = 12,
     nameColors       = false,
     classTooltip     = true,
+    dungeonLinks     = false,
     leaderRating     = true,
     leaderCrown      = true,
     missingRoles     = true,

@@ -1207,10 +1207,14 @@ local USABILITY_TINT = {
 -- The kinds that can carry a tint: every kind with a branch below. Any other
 -- answers nil at once, and a live menu re-reads only these (SlotHasTint, the
 -- tint watch in EUI_Quickdraw_Live.lua). A new branch adds its kind here.
-local TINT_KINDS = { spell = true, dynamicrez = true, item = true, outfit = true,
+local TINT_KINDS = { spell = true, dynamicrez = true, item = true, outfit = true, panel = true,
                      equipmentset = true, mount = true, lastmount = true, randommount = true }
 
 local function SlotHasTint(slot)
+    if slot and slot.kind == "panel" then
+        local def = ns.PanelDef(slot)
+        return def ~= nil and def.plugin == true
+    end
     return slot ~= nil and TINT_KINDS[slot.kind] == true
 end
 
@@ -1240,6 +1244,10 @@ local function SlotUsability(slot)
         local usable, noPower = C_Item.IsUsableItem(slot.id)
         if usable then return nil end
         return noPower and "NOPOWER" or "UNUSABLE"
+
+    elseif k == "panel" then
+        local def = ns.PanelDef(slot)
+        if def and def.plugin and (InCombatLockdown() or not ns.PanelAvailable(def)) then return "UNUSABLE" end
 
     elseif k == "outfit" then
         return InCombatLockdown() and "UNUSABLE" or nil

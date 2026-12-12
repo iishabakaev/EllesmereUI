@@ -3,13 +3,17 @@ if EUI_CLIENT_BLOCKED then return end
 local _, M = ...
 local E, AH = EllesmereUI, C_AuctionHouse
 
-function M.Settings()
+local function Storage()
     EllesmereUIMarketDB = EllesmereUIMarketDB or {}
     return EllesmereUIMarketDB
 end
 
+function M.Settings()
+    return M.view and M.view:Prefs() or Storage()
+end
+
 function M.Shopping()
-    local db = M.Settings()
+    local db = Storage()
     local key = E.RealmGroupName() or GetRealmName()
     if E.IS_FOREVER then
         local side = UnitFactionGroup("player")
@@ -52,7 +56,7 @@ end
 
 local prices, scanTime, hooked
 local function BagPrice(tooltip, data)
-    if not prices or not EllesmereUIMarketDB.bagPrices or tooltip ~= GameTooltip then return end
+    if not prices or not M.Settings().bagPrices or tooltip ~= GameTooltip then return end
     if issecretvalue(data) or not data or issecretvalue(data.id) or not data.id or tooltip:IsForbidden() then return end
     local price = prices[data.id]
     if not price then return end
@@ -63,7 +67,7 @@ local function BagPrice(tooltip, data)
 end
 
 local function EnableTooltip()
-    if hooked or not prices or not EllesmereUIMarketDB.bagPrices then return end
+    if hooked or not prices or not M.Settings().bagPrices then return end
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, BagPrice)
     hooked = true
 end
@@ -81,6 +85,13 @@ if E.IS_FOREVER then
     end
     function E.MarketUnitPrice(link)
         if prices then return prices[C_Item.GetItemInfoInstant(link)] end
+    end
+    function E.MarketSharesPrices()
+        return M.Settings().sharePrices == true
+    end
+    function M.RefreshSharing()
+        if not E.MarketSharesPrices() then Publish(nil) else EnableTooltip() end
+        if E.RefreshBagPluginItems then E.RefreshBagPluginItems() end
     end
     function M.SharePrices(enabled)
         M.Settings().sharePrices = enabled
@@ -228,7 +239,7 @@ local function Baseline(metric)
     return gear
 end
 
-local function Compare(winners, gear, db, metric, id, name, link, price, now)
+local function Upgrade(gear, db, metric, link)
     local _, _, _, loc = C_Item.GetItemInfoInstant(link)
     local slot = slots[loc]
     if not slot or not gear[slot] then return end
@@ -244,6 +255,28 @@ local function Compare(winners, gear, db, metric, id, name, link, price, now)
     if not score or score <= gear[slot] then return end
     local gain = score - gear[slot]
     if gain < (db.minimum or 1) then return end
+    return slot, gain
+end
+
+if E.IS_FOREVER then
+    -- One equipment snapshot per paint, even if several bag views are open.
+    -- No auction scan or price sharing is needed for this comparison.
+    local stamp, gear, metric
+    function E.MarketBagGain(link)
+        if issecretvalue(link) or not link or InCombatLockdown() then return end
+        local db, now = M.Settings(), GetTime()
+        local selected = db.metric or "level"
+        if stamp ~= now or metric ~= selected then
+            gear, stamp, metric = Baseline(selected), now, selected
+        end
+        local slot, gain = Upgrade(gear, db, metric, link)
+        if slot then return gain, metric, slot end
+    end
+end
+
+local function Compare(winners, gear, db, metric, id, name, link, price, now)
+    local slot, gain = Upgrade(gear, db, metric, link)
+    if not slot then return end
     local rank = db.ranking == "gain" and -gain or db.ranking == "value" and price / gain or price
     local prev = winners[slot]
     if prev and prev.rank < rank then return end
@@ -326,7 +359,7 @@ function M.ReadScan()
     local function Finish(sorted)
         M.running = nil
         for _, winner in pairs(winners) do winner.name = offers[winner.id].name end
-        if snapshot and settings.sharePrices then Publish(snapshot, now) end
+        if snapshot and E.MarketSharesPrices() then Publish(snapshot, now) end
         M.scan, M.upgrades, M.metric = offers, winners, metric
         DisplayResults(offers, sorted)
     end

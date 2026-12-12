@@ -55,10 +55,22 @@ local function BuildBarSpells(parent, y)
     if not EllesmereUI._prebuilding then
         ns._ABO_OptEnv.optState.barSpellsBuilt = has
     end
-    if not has then return y end
-
     local W = EllesmereUI.Widgets
     local _, h
+    if EllesmereUI.OpenStarter then
+        parent._showRowDivider = true
+        _, h = W:SectionHeader(parent, "STARTER", y);  y = y - h
+        _, h = W:DualRow(parent, y,
+            { type = "button", text = "Open Starter", noCapture = true,
+              onClick = function() EllesmereUI.OpenStarter() end,
+              disabled = InCombatLockdown, disabledTooltip = "Unavailable in combat", rawTooltip = true },
+            { type = "button", text = "View Controls", noCapture = true,
+              onClick = function() EllesmereUI.OpenStarter(true) end,
+              disabled = InCombatLockdown, disabledTooltip = "Unavailable in combat", rawTooltip = true })
+        y = y - h
+        _, h = W:Spacer(parent, y, 20);  y = y - h
+    end
+    if not has then return y end
     parent._showRowDivider = true
 
     -------------------------------------------------------------------

@@ -2369,6 +2369,7 @@ initFrame:SetScript("OnEvent", function(self)
 
     local PALETTE_PRESETS = {
         { label = "Interface Panels", build = InterfacePanelSlots },
+        { label = "Ellesmere Plugins", build = function() return ns.PanelSlots and ns.PanelSlots(true, true) or {} end },
         { label = "Target Markers", build = TargetMarkerSlots },
         { label = "World Markers",  build = WorldMarkerSlots },
         { label = "Pings",          build = PingSlots },

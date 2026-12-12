@@ -242,6 +242,12 @@ local function ShowTip(row)
     if not info then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT", 25, 0)
     GameTooltip:AddLine(ActivityText(info), 1, 0.82, 0, true)
+    if Shown("dungeonLinks") and EUI.DungeonPreview and not InCombatLockdown() then
+        local ids = info.activityIDs
+        local activity = ids and #ids == 1 and C_LFGList.GetActivityInfoTable(ids[1])
+        local preview = activity and EUI.DungeonPreview(activity.mapID)
+        if preview then GameTooltip:AddLine(preview, .8, .83, .86, true) end
+    end
     if info.comment and info.comment ~= "" then
         GameTooltip:AddLine(info.comment, 0.9, 0.9, 0.9, true)
     end
@@ -2249,7 +2255,7 @@ do
             if not name or name == "" then name = r.name end
             local zone = r.zone and C_Map.GetMapInfo(r.zone)
             if zone and zone.name then name = ("%s (%s)"):format(name, zone.name) end
-            out[#out + 1] = { name = name, code = r.code }
+            out[#out + 1] = { name = name, code = r.code, map = r.map }
         end
         return out
     end
@@ -2364,9 +2370,34 @@ do
         local way = map and Way(map, x, y)
         local tip = TIPS[Key(d)]
         tip = tip and EUI.L(tip)
-        local row = root:CreateButton(d.name, function() Pick(d) end)
-        row:SetOnEnter(function(button) ShowBorder(button, true) end)
-        row:SetOnLeave(function(button) ShowBorder(button, false) end)
+        local links = Shown("dungeonLinks")
+        local journal = links and EUI.ShowJournalDungeon and EUI.DungeonPreview and d.map
+        local route = links and EUI.PlanTravelRoute and map
+        local row = root:CreateButton(d.name, function()
+            if journal and IsControlKeyDown() then
+                if not InCombatLockdown() and not EUI.ShowJournalDungeon(d.map) then
+                    EUI.Print(EllesmereUI.L("No journal entry for this dungeon."))
+                end
+            elseif route and IsAltKeyDown() then
+                if not InCombatLockdown() then EUI.PlanTravelRoute(map, x / 100, y / 100, d.name) end
+            else
+                Pick(d)
+            end
+        end)
+        row:SetOnEnter(function(button)
+            ShowBorder(button, true)
+            if InCombatLockdown() or not (journal or route) then return end
+            local preview = journal and EUI.DungeonPreview(d.map)
+            if preview or route then
+                Tip(button, d.name, preview,
+                    preview and EllesmereUI.L("Ctrl-click to open Dungeon Journal."),
+                    route and EllesmereUI.L("Alt-click to plan a route to the entrance."))
+            end
+        end)
+        row:SetOnLeave(function(button)
+            ShowBorder(button, false)
+            if journal or route then Untip() end
+        end)
         row:AddInitializer(function(button)
             local Font = ns.ForeverMenuFont
             local name = button.fontString

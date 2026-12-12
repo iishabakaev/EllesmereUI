@@ -180,7 +180,7 @@ ns.PRICE_SOURCE_ORDER = { "AUCTIONATOR", "BBB", "MARKET" }
 
 function ns.PriceSourceLoaded(source)
     if source == "MARKET" then
-        return EllesmereUI.MarketUnitPrice and EllesmereUIMarketDB and EllesmereUIMarketDB.sharePrices or false
+        return EllesmereUI.MarketSharesPrices and EllesmereUI.MarketSharesPrices() or false
     end
     if source == "BBB" then return ns.Broker() ~= nil end
     return ns.AuctionAPI() ~= nil

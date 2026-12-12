@@ -2,6 +2,7 @@ if EUI_CLIENT_BLOCKED then return end
 
 local addon, M = ...
 local E = EllesmereUI
+local view
 if not (E and E.RegisterPlugin and E.RealmGroupName) then return end
 local panel, status, pageNumber, search
 local rows, tabs, other = {}, {}, {}
@@ -98,7 +99,7 @@ end
 
 local function Label(owner, x, y, width, text, size)
     local label = owner:CreateFontString(nil, "OVERLAY")
-    E.ApplyModuleFont(label, nil, size or 12)
+    if view then view:Font(label, size or 12) else E.ApplyModuleFont(label, nil, size or 12) end
     label:SetPoint("TOPLEFT", x, -y)
     label:SetWidth(width)
     label:SetJustifyH("LEFT")
@@ -198,7 +199,8 @@ local function Build()
     bg:SetAllPoints()
     bg:SetColorTexture(0.045, 0.055, 0.067, 0.98)
     E.PP.CreateBorder(panel, 0.25, 0.28, 0.3, 1)
-    Label(panel, 14, 14, 155, EllesmereUI.L("Market"), 16):SetTextColor(E.GetAccentColor())
+    local title = Label(panel, 14, 14, 155, EllesmereUI.L("Market"), 16)
+    if view then view:Accent(title) else title:SetTextColor(E.GetAccentColor()) end
     if E.HasNearbyServices and E.HasNearbyServices() then
         Button(175, 10, 142, "Find auctioneer", function() E.OpenNearbyService("AUCTIONEER") end)
     end
@@ -207,8 +209,8 @@ local function Build()
 
     search = CreateFrame("EditBox", nil, panel)
     search:SetPoint("TOPLEFT", 14, -46)
-    search:SetSize(230, 25)
-    search:SetFont(E.GetFontPath(), 12, "")
+    search:SetSize(180, 25)
+    if view then view:Font(search, 12) else search:SetFont(E.GetFontPath(), 12, "") end
     search:SetAutoFocus(false)
     search:SetTextInsets(6, 6, 0, 0)
     search:SetMaxLetters(80)
@@ -221,8 +223,8 @@ local function Build()
     search:SetScript("OnEnterPressed", Submit)
     search:SetScript("OnEscapePressed", search.ClearFocus)
     search:SetScript("OnTextChanged", ClearRequest)
-    Button(252, 46, 90, "Find", Submit)
-    Button(350, 46, 90, "Full scan", function()
+    Button(202, 46, 68, "Find", Submit)
+    Button(278, 46, 162, "Full scan", function()
         ClearRequest()
         M.Scan()
     end)
@@ -269,6 +271,7 @@ local function Build()
         wipe(other)
         for _, row in ipairs(rows) do row.offer = nil end
     end)
+    if view then view:Attach(panel) end
     E.RegisterEscapeClose(panel)
 end
 
@@ -316,13 +319,16 @@ local function Settings(_, parent, y)
     }, {
         type = "input", text = "Max gold per item (0 = unlimited)",
         getValue = function() return tostring(M.Settings().budget or 0) end,
-        setValue = function(v) M.Settings().budget = math.max(0, tonumber(v) or 0) end,
+        setValue = function(v) M.Settings().budget = math.min(1000000000, math.max(0, tonumber(v) or 0)) end,
     })
     y = y - h
     _, h = W:DualRow(parent, y, {
         type = "dropdown", text = "Upgrade metric", values = metrics,
         getValue = function() return M.Settings().metric or "level" end,
-        setValue = function(v) M.Settings().metric = v end,
+        setValue = function(v)
+            M.Settings().metric = v
+            if E.RefreshBagPluginItems then E.RefreshBagPluginItems() end
+        end,
     }, {
         type = "dropdown", text = "Best per slot", values = { cheap = "Cheapest", value = "Gold per point", gain = "Largest gain" },
         getValue = function() return M.Settings().ranking or "cheap" end,
@@ -332,7 +338,10 @@ local function Settings(_, parent, y)
     _, h = W:DualRow(parent, y, {
         type = "slider", text = "Minimum gain", min = 1, max = 100, step = 1,
         getValue = function() return M.Settings().minimum or 1 end,
-        setValue = function(v) M.Settings().minimum = v end,
+        setValue = function(v)
+            M.Settings().minimum = v
+            if E.RefreshBagPluginItems then E.RefreshBagPluginItems() end
+        end,
     }, E.IS_FOREVER and {
         type = "toggle", text = "Share full scan prices",
         tooltip = "Keep unit prices until logout for Forever Essentials. Select Market as the price source there.",
@@ -350,7 +359,26 @@ local function Settings(_, parent, y)
             setValue = M.BagPrices,
         }, E.BlankRowCfg())
     end
+    if view then
+        return view:Rows(parent, y - h)
+    end
     return math.abs(y - h)
+end
+
+if E.NewPluginWindow then
+    view = E.NewPluginWindow(addon, "Auctions", "Shopping", "Market",
+        { budget=0, metric="level", ranking="cheap", minimum=1, sharePrices=false, bagPrices=false }, M.RefreshSharing, function(p)
+        for _, k in ipairs({ "budget", "metric", "ranking", "minimum", "sharePrices", "bagPrices" }) do
+            if EllesmereUIMarketDB and EllesmereUIMarketDB[k] ~= nil then p[k] = EllesmereUIMarketDB[k] end
+        end
+    end, function(key, v)
+        if key == "metric" then return metrics[v] ~= nil end
+        if key == "ranking" then return v == "cheap" or v == "value" or v == "gain" end
+        if key == "minimum" then return v >= 1 and v <= 100 and v == math.floor(v) end
+        if key == "budget" then return v >= 0 and v <= 1000000000 end
+        return true
+    end)
+    M.view = view
 end
 
 E.RegisterPlugin(addon, {

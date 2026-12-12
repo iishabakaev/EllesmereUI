@@ -282,7 +282,11 @@ initFrame:SetScript("OnEvent", function(self)
             { type = "toggle", text = "Members in Tooltip",
               getValue = function() return Shown("classTooltip") end,
               setValue = function(v) SetShown("classTooltip", v) end },
-            EUI.BlankRowCfg())
+            (EUI.DungeonPreview or EUI.PlanTravelRoute) and {
+              type = "toggle", text = "Dungeon Shortcuts",
+              tooltip = "Preview single-dungeon listings. In Directions, Ctrl-click for Journal or Alt-click for Routes with the corresponding plugin enabled.",
+              getValue = function() return Shown("dungeonLinks") end,
+              setValue = function(v) SetShown("dungeonLinks", v) end } or EUI.BlankRowCfg())
         y = y - h
 
         _, h = W:SectionHeader(parent, "DISPLAY", y); y = y - h

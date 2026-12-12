@@ -85,14 +85,14 @@ When an addon breaks these rules, EUI keeps its own pages working and leaves
 the change out, and once per session the player sees a popup that names the
 addon, says it needs an update, and links this page.
 
-Plugin pages take part in the EUI global search (see [Search](#search)). They
-do not take part in EUI profiles, profile sync or spec/conditional overrides:
-while the user is editing an override session, plugin rows are locked like
-every other module that can't be overridden.
+Plugin pages take part in the EUI global search (see [Search](#search)).
+By default, their settings stay independent and the pages lock while editing
+an override. A module can opt into native profiles with
+`EllesmereUI.RegisterPluginProfile`.
 
 ## Reference
 
-`EllesmereUI.PLUGIN_API_VERSION` is `10`. The API only ever grows; existing
+`EllesmereUI.PLUGIN_API_VERSION` is `11`. The API only ever grows; existing
 functions and fields will not change. Version 2 added
 `EllesmereUI.GetCDMIconsForSpell`, version 3 `EllesmereUI.RequestCDMRepopulate`,
 version 4 `EllesmereUI.GetCDMRepopulateStatus`, version 5
@@ -109,7 +109,60 @@ version 6 `EllesmereUI.RegisterMerchantItemCallback` and
 more [font helpers](#fonts), [client flags](#client-flags),
 [UI helpers](#ui-helpers) and [data helpers](#data-helpers), version 10
 `MC.IsHidden` and `MC.SetHidden` of
-[`EllesmereUI.MailContacts`](#ellesmereuimailcontacts).
+[`EllesmereUI.MailContacts`](#ellesmereuimailcontacts), version 11
+`EllesmereUI.RegisterPluginProfile`.
+
+### `EllesmereUI.RegisterPluginProfile(id, key, label, defaults, onApply, migrate, validate)`
+
+The optional pure function `validate(key, value)` must return true for each allowed scalar, including defaults. Use it for slider ranges and dropdown choices. Invalid entries are discarded during profile filtering.
+
+Call once per participating module before `RegisterPlugin`. Pass the addon's
+folder name as `id`, the module's `key`, and its plain-text display `label`.
+The module appears in profile import/export, Profile Sync and spec/conditional
+overrides as `plugin:<id>:<key>`. Registration returns a database or `nil` for
+a duplicate or invalid declaration. Feature-detect the function on older builds.
+
+```lua
+local E = EllesmereUI
+local db
+if E.RegisterPluginProfile then
+    db = E.RegisterPluginProfile("MyAddon", "overview", "Overview",
+        { compact = false }, function() UpdateOverview(db.profile.compact) end)
+end
+```
+
+Read and write `db.profile` directly from widget callbacks. A profile switch
+replaces that table, so keep only the database reference. The optional
+`onApply()` refreshes the module after profile changes and overrides, deferred
+through combat. The optional `migrate(profile)` can seed a missing profile
+from the addon's own saved settings once those settings load.
+
+Declare a flat `defaults` table. Keys follow the plugin ID rules. Values may
+be booleans, finite numbers or strings of up to 128 bytes without control
+characters or pipes. Only declared settings of the same type can be imported.
+Check slider bounds and enum choices when reading values. Keep character
+history, private data, macros and executable actions outside this table.
+
+### `EllesmereUI.NewPluginWindow(id, key, page, label, defaults, apply, migrate, validate)`
+
+Version 11 provides this helper for a module with one movable window. It registers
+the profile itself. Pass a fresh defaults table and reserve `position`, `scale`,
+`opacity` and `locked` for the shared controls. A full export includes all four.
+Sync preserves the destination profile's position and scale.
+
+Call `view:Attach(frame)` once after sizing and anchoring a movable frame, before
+the first show. It registers the mover, takes over drag start and stop, and
+restores the current profile on show. Create the frame only on user demand.
+Use `view:Prefs()` to read current values. Bind a persistent label to the
+module font with `view:Font(label, size)` or the accent with `view:Accent(label)`.
+
+Use `view:Option(kind, key, title, opts)` for a native widget descriptor.
+Finish the settings page with `return view:Rows(parent, y)` at the next free
+vertical offset. This returns the total page height. The optional `apply`
+callback receives the setting key on individual module option writes and
+no arguments for a full profile refresh. Keep gameplay actions on explicit
+button clicks. For compatibility with older suites, check the helper exists
+and keep a fallback when registration returns nil.
 
 ### `EllesmereUI.RegisterPlugin(id, spec)` -> `boolean`
 

@@ -452,6 +452,25 @@ do
         end
     end
 
+    -- Resolve the opener at use time. A saved slot keeps its icon when the
+    -- plugin is disabled, and only the fixed methods below can be invoked.
+    local function Plugin(key, icon, title, method)
+        PANELS[#PANELS + 1] = {
+            key = "plugin:" .. key, icon = ART .. "menu-" .. icon .. ".png",
+            label = {}, default = title, minor = true, plugin = true,
+            exists = function() return type(EllesmereUI[method]) == "function" end,
+            fire = function()
+                if not InCombatLockdown() then EllesmereUI[method]() end
+            end,
+        }
+    end
+    Plugin("atlas", "quests", "Quest Atlas", "OpenQuestAtlas")
+    Plugin("travel", "map", "Travel", "OpenTravelPlanner")
+    Plugin("journal", "adventure", "Dungeon Journal", "OpenDungeonJournal")
+    Plugin("market", "bags", "Market", "OpenMarket")
+    Plugin("training", "spellbook", "Training", "OpenTrainingPlanner")
+    Plugin("starter", "options", "Starter", "OpenStarter")
+
     local byKey = {}
     for _, def in ipairs(PANELS) do byKey[def.key] = def end
 
@@ -511,10 +530,10 @@ do
     -- menu itself runs. keepOrder holds them in it: the panels are a row the
     -- player already reads left to right, and alphabetising them would be the
     -- one place in the interface they are not in that order.
-    ns.PanelSlots = function(includeMinor)
+    ns.PanelSlots = function(includeMinor, pluginsOnly)
         local out = {}
         for _, def in ipairs(PANELS) do
-            if (includeMinor or not def.minor) and ns.PanelAvailable(def) then
+            if (not pluginsOnly or def.plugin) and (includeMinor or not def.minor) and ns.PanelAvailable(def) then
                 out[#out + 1] = { kind = "panel", key = def.key }
             end
         end

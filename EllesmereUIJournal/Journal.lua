@@ -70,6 +70,55 @@ end
 
 function ns.Toggle(id, link)
     if state.wanted[id] then state.wanted[id] = nil else state.wanted[id] = link end
+    if EUI.RefreshBagPluginItems then EUI.RefreshBagPluginItems(id) end
+end
+
+-- Bag redraws should never initialize the encounter catalogue or create a save.
+function EUI.IsJournalWanted(id)
+    if issecretvalue(id) or type(id) ~= "number" then return false end
+    local saved = state or EUI.CharData("dungeonJournal")
+    return saved ~= nil and saved.wanted ~= nil and saved.wanted[id] ~= nil
+end
+
+local function Matches(drop, boss)
+    local recorded = bosses[drop.encounterID]
+    if recorded then return recorded == boss end
+    return drop.name and (drop.name == boss[2] or drop.name == state.kills[boss[1]] or drop.name == boss.localized)
+end
+
+-- Group Finder only needs a compact preview. Never start the optional loot
+-- index here. Check recorded drops and whatever the player already indexed.
+function EUI.DungeonPreview(id)
+    if issecretvalue(id) or type(id) ~= "number" then return end
+    Init()
+    local entry
+    for _, place in ipairs(places) do
+        if place.key == id then entry = place; break end
+    end
+    if not entry then return end
+    local names, cleared, wanted, count = {}, 0, {}, 0
+    local function Check(link)
+        local item = ItemID(link)
+        if item and state.wanted[item] and not wanted[item] then
+            wanted[item] = true
+            count = count + 1
+        end
+    end
+    for i, boss in ipairs(entry.bosses) do
+        local kill = state.kills[boss[1]]
+        if kill then cleared = cleared + 1 end
+        if i <= 3 then names[i] = boss.localized or kill or boss[2] end
+        if next(state.wanted) then
+            for _, drop in ipairs(state.loot) do
+                if Matches(drop, boss) then Check(drop.link) end
+            end
+            for _, link in ipairs(ns.Drops(boss[2]) or {}) do Check(link) end
+        end
+    end
+    local text = EllesmereUI.Lf("Recorded kills    %d / %d", cleared, #entry.bosses)
+        .. "\n" .. table.concat(names, ", ") .. (#entry.bosses > 3 and "..." or "")
+    if count > 0 then text = text .. "\n" .. EllesmereUI.Lf("Known wishlist drops: %d", count) end
+    return text
 end
 
 local function Plain(value)
@@ -176,10 +225,7 @@ function ns.Details(tab, entry)
             Line((name and "[x]   " or "[ ]   ") .. (boss.localized or name or boss[2]))
             local seen = {}
             for _, d in ipairs(state.loot) do
-                local recorded = bosses[d.encounterID]
-                local match = recorded == boss or (not recorded and
-                    (d.name == boss[2] or d.name == name or d.name == boss.localized))
-                local id = match and ItemID(d.link)
+                local id = Matches(d, boss) and ItemID(d.link)
                 if id and not seen[id] then
                     Item(rows, d.link, "    " .. EllesmereUI.L("Seen") .. "    ")
                     seen[id] = true

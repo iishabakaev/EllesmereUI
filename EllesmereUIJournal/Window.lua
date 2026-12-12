@@ -2,6 +2,7 @@ if EUI_CLIENT_BLOCKED then return end
 local addon, ns = ...
 if not ns.List then return end
 local EUI = EllesmereUI
+local view
 local window, tab, selected, left, right, search, tabs, collapse
 local count = 12
 local pending
@@ -17,7 +18,7 @@ local function Text(f, size, width, x, y)
     local label = f:CreateFontString(nil, "OVERLAY")
     label:SetPoint("TOPLEFT", x, -y)
     label:SetSize(width, 24)
-    label:SetFont(EUI.GetFontPath(), size, "")
+    if view then view:Font(label, size) else label:SetFont(EUI.GetFontPath(), size, "") end
     label:SetJustifyH("LEFT")
     label:SetWordWrap(false)
     return label
@@ -113,11 +114,11 @@ local function RequestRefresh()
     end)
 end
 
-local function Switch(name)
+local function Switch(name, instanceID)
     tab, selected = name, nil
     left.offset = 0
     if name == "Dungeons" then
-        local id = select(8, GetInstanceInfo())
+        local id = instanceID or select(8, GetInstanceInfo())
         if not issecretvalue(id) then
             for i, row in ipairs(ns.List(tab)) do
                 if row.key == id then selected, left.offset = id, i - 1; break end
@@ -217,7 +218,7 @@ local function Build()
     Fill(window, .044, .049, .06, .98)
     local title = Text(window, 16, 330, 16, 10)
     title:SetText(EllesmereUI.L("Dungeon Journal"))
-    title:SetTextColor(EUI.GetAccentColor())
+    if view then view:Accent(title) else title:SetTextColor(EUI.GetAccentColor()) end
     local sourceButton, running
     if ns.WorldData.HasQuestie() then
         local function Load(token)
@@ -232,7 +233,7 @@ local function Build()
                 if not window.folded and tab == "Dungeons" then Refresh() end
             end
         end
-        sourceButton = Button(window, 432, 9, 198, "Load QuestieDB", function()
+        sourceButton = Button(window, 376, 9, 228, "Load QuestieDB", function()
             if running then return end
             running = {}
             Load(running)
@@ -248,7 +249,7 @@ local function Build()
     search = CreateFrame("EditBox", nil, window)
     search:SetSize(200, 26)
     search:SetPoint("TOPRIGHT", -16, -46)
-    search:SetFont(EUI.GetFontPath(), 13, "")
+    if view then view:Font(search, 13) else search:SetFont(EUI.GetFontPath(), 13, "") end
     search:SetAutoFocus(false)
     search:SetTextInsets(7, 7, 0, 0)
     search:SetMaxLetters(80)
@@ -267,7 +268,7 @@ local function Build()
     hint:SetText(EllesmereUI.L("Click a reward or drop on the right to toggle its star.   |   Keep open to record kills and rolls."))
     local controls = { left, right, searchLabel, search, hint, sourceButton }
     for _, button in pairs(tabs) do controls[#controls + 1] = button end
-    local fold = Button(window, 638, 9, 56, "Fold", function() collapse(not window.folded) end)
+    local fold = Button(window, 612, 9, 82, "Fold", function() collapse(not window.folded) end)
     collapse = function(folded)
         if window.folded == folded then return end
         window.folded = folded
@@ -281,7 +282,7 @@ local function Build()
         window:SetSize(width, folded and 44 or 490)
         for _, control in ipairs(controls) do control:SetShown(not folded) end
         fold:ClearAllPoints()
-        fold:SetPoint("TOPLEFT", width - 106, -9)
+        fold:SetPoint("TOPLEFT", width - 132, -9)
         close:ClearAllPoints()
         close:SetPoint("TOPLEFT", width - 46, -9)
         fold.label:SetText(folded and EllesmereUI.L("Open") or EllesmereUI.L("Fold"))
@@ -310,10 +311,13 @@ local function Build()
         end
         RequestRefresh()
     end)
+    if view then view:Attach(window) end
     EUI.RegisterEscapeClose(window)
 end
 
-local function Open(name, want)
+local validTabs = { Dungeons="Dungeons", Quests="Quests", Rolls="Rolls", Wishlist="Wishlist" }
+local function Open(name, want, instanceID)
+    name = name or (view and validTabs[view:Prefs().startTab]) or "Dungeons"
     if not window then Build() end
     ns.List("Dungeons")
     if want then
@@ -332,7 +336,18 @@ local function Open(name, want)
         window:Show()
     end
     if window.folded then collapse(false) end
-    Switch(name)
+    Switch(name, instanceID)
+end
+
+function EUI.ShowJournalDungeon(id)
+    if InCombatLockdown() or issecretvalue(id) or type(id) ~= "number" then return end
+    for _, place in ipairs(ns.List("Dungeons")) do
+        if place.key == id then
+            Open("Dungeons", nil, id)
+            window:Raise()
+            return true
+        end
+    end
 end
 
 function EUI.OpenDungeonJournal()
@@ -341,7 +356,7 @@ function EUI.OpenDungeonJournal()
         window:Raise()
         return
     end
-    Open("Dungeons")
+    Open()
 end
 
 SLASH_EUIJOURNAL1 = "/euijournal"
@@ -350,7 +365,14 @@ SlashCmdList.EUIJOURNAL = function(msg)
     if want and want > 0 and want < 2147483648 then Open("Wishlist", want); return end
     if msg == "" and window and window:IsShown() then window:Hide(); return end
     local names = { quests = "Quests", rolls = "Rolls", wishlist = "Wishlist" }
-    Open(names[msg:lower()] or "Dungeons")
+    Open(names[msg:lower()] or (msg ~= "" and "Dungeons" or nil))
+end
+
+if EUI.NewPluginWindow then
+    view = EUI.NewPluginWindow(addon, "Guide", "Journal", "Dungeon Journal",
+        { startTab="Dungeons" }, nil, nil, function(key, v)
+            return key ~= "startTab" or validTabs[v] ~= nil
+        end)
 end
 
 EUI.RegisterPlugin(addon, {
@@ -366,6 +388,12 @@ EUI.RegisterPlugin(addon, {
             local _, h = W:DualRow(parent, y, Action("Dungeons"), Action("Quests"))
             y = y - h
             _, h = W:DualRow(parent, y, Action("Rolls"), Action("Wishlist"))
+            if view then
+                y = y - h
+                _, h = W:DualRow(parent, y,
+                    view:Option("dropdown", "startTab", "Opening tab", { values=validTabs }), EUI.BlankRowCfg())
+                return view:Rows(parent, y - h)
+            end
             return math.abs(y - h)
         end,
     } },

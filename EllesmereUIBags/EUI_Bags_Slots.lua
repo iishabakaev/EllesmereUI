@@ -755,6 +755,102 @@ function EUI_Bags.RunItemOverlays(btn, data)
     end
 end
 
+if EUI.IS_FOREVER then
+    local stars, arrows, journal, market, watcher
+    local function Badge(set, btn, show, star)
+        local mark = set[btn]
+        if show and not mark then
+            local host = btn._textOverlay
+            mark = host:CreateTexture(nil, "OVERLAY", nil, 6)
+            -- The corners are already used by item levels, stacks, Pawn
+            -- and protected items. Keep both marks visible on the same row.
+            mark:SetSize(10, 10)
+            if star then
+                mark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1")
+                mark:SetPoint("LEFT", host, "LEFT", 0, 0)
+            else
+                mark:SetAtlas("bags-greenarrow")
+                mark:SetPoint("RIGHT", host, "RIGHT", 0, 0)
+            end
+            set[btn] = mark
+        end
+        if mark then mark:SetShown(show == true) end
+    end
+
+    local queued
+    local function Visible()
+        return EUI_Bags:IsVisible() or EUI_BagsReagent:IsVisible() or (EUI_BankFrame and EUI_BankFrame:IsVisible())
+    end
+    local function RefreshVisible()
+        queued = false
+        if not (market or journal) or not Visible() then return end
+        if InCombatLockdown() then
+            ns.CombatQueue.Defer("bagPluginIcons", RefreshVisible)
+            return
+        end
+        if EUI_Bags:IsVisible() then EUI_Bags:RefreshInventory() end
+        if EUI_BagsReagent:IsVisible() then EUI_BagsReagent:RefreshInventory() end
+        if EUI_BankFrame and EUI_BankFrame:IsVisible() then ns.RefreshOpenBank() end
+    end
+
+    -- Equipment events and the Market minimum-gain slider can arrive in
+    -- bursts. Repaint only visible views, at most once in the next frame.
+    local function Schedule()
+        if queued or not Visible() then return end
+        queued = true
+        C_Timer.After(0, RefreshVisible)
+    end
+
+    local function Paint(btn, data)
+        if journal then
+            local info = data.info
+            local id = not issecretvalue(info) and info and info.itemID
+            Badge(stars, btn, EUI.IsJournalWanted(id), true)
+        end
+        if market then
+            local link = data.itemLink
+            local gain
+            if not issecretvalue(link) and link and IsGearItem(link) then
+                if InCombatLockdown() then
+                    ns.CombatQueue.Defer("bagPluginIcons", RefreshVisible)
+                elseif EUI.MarketBagGain(link) and not I.BagsItemUnusable(nil, nil, link) then
+                    gain = true
+                end
+            end
+            Badge(arrows, btn, gain)
+        end
+    end
+
+    function ns.SyncPluginIcons()
+        local p = BP()
+        journal = p.bagJournalStars and EUI.IsJournalWanted
+        market = p.bagMarketUpgrades and EUI.MarketBagGain
+        if journal or market then
+            stars, arrows = stars or {}, arrows or {}
+            EUI_Bags.RegisterItemOverlayIcon("EUI_Plugins", Paint)
+        else
+            EUI_Bags.UnregisterItemOverlayIcon("EUI_Plugins")
+        end
+        if not journal and stars then for _, icon in pairs(stars) do icon:Hide() end end
+        if not market and arrows then for _, icon in pairs(arrows) do icon:Hide() end end
+        if market and not watcher then
+            watcher = CreateFrame("Frame")
+            watcher:SetScript("OnEvent", Schedule)
+        end
+        if market then watcher:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        elseif watcher then watcher:UnregisterEvent("PLAYER_EQUIPMENT_CHANGED") end
+    end
+
+    function EUI.RefreshBagPluginItems(itemID)
+        if (itemID and journal) or (not itemID and market) then Schedule() end
+    end
+
+    function ns.ApplyPluginIcons()
+        ns.SyncPluginIcons()
+        if market or journal then RefreshVisible() end
+    end
+end
+
 I._itemDragFrame, I.GetOrCreateBagSlot = _itemDragFrame, GetOrCreateBagSlot
 I.GetOrCreateReagentSlot = GetOrCreateReagentSlot
 I.broken = false

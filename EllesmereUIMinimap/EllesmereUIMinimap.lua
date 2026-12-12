@@ -88,6 +88,7 @@ local defaults = {
             zoneShowSubZone   = false,  -- prefer the subzone name (zone fallback)
             scrollZoom    = true,
             openMicroMenuOnMiddleClick = true,
+            navigationShortcuts = false,
             savedZoom     = 0,
             -- Auto Zoom Reset: seconds of inactivity after a manual zoom change before snapping back to zoom level 0 (max distance). 0 = disabled (default).
             zoomResetSeconds = 0,

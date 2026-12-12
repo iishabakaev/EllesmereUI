@@ -101,13 +101,136 @@ for _, entry in ipairs(ADDON_DB_MAP) do
     FOLDER_HOST[entry.folder] = entry.hostAddon or entry.folder
 end
 
+-- Only explicitly declared scalar preferences belong to the profile. A plugin's
+-- character records, caches and action handlers never enter this registry.
+do
+    local registered = {}
+
+    local function ValidId(id)
+        return type(id) == "string" and #id <= 40 and id:match("^%a[%w_%-]*$")
+    end
+
+    local function ValidScalar(v)
+        if type(v) == "boolean" then return true end
+        if type(v) == "number" then return v > -math.huge and v < math.huge end
+        return type(v) == "string" and #v <= 128 and not v:find("[%c|]")
+    end
+
+    function EllesmereUI._HasPluginProfile(folder)
+        return registered[folder] ~= nil
+    end
+
+    function EllesmereUI._ValidPluginSetting(folder, key, value)
+        local entry = registered[folder]
+        if not entry or type(entry.defaults[key]) ~= type(value) or not ValidScalar(value) then return false end
+        if not entry.validate then return true end
+        local ok, valid = pcall(entry.validate, key, value)
+        return ok and valid == true
+    end
+
+    function EllesmereUI._CleanPluginProfile(folder, profile)
+        if not registered[folder] then return end
+        for key, v in pairs(profile) do
+            if not EllesmereUI._ValidPluginSetting(folder, key, v) then profile[key] = nil end
+        end
+    end
+
+    function EllesmereUI._RefreshPluginProfile(folder)
+        local entry = registered[folder]
+        if not entry then return false end
+        if entry.apply then
+            if InCombatLockdown() then
+                EllesmereUI.CombatQueue.Defer("profile:" .. folder, entry.apply)
+            else
+                entry.apply()
+            end
+        end
+        return true
+    end
+
+    function EllesmereUI._RefreshPluginProfiles()
+        for folder in pairs(registered) do EllesmereUI._RefreshPluginProfile(folder) end
+    end
+
+    function EllesmereUI.RegisterPluginProfile(id, key, label, defaults, onApply, migrate, validate)
+        if not ValidId(id) or not ValidId(key) or type(label) ~= "string" or not label:find("%S")
+            or #label > 128 or label:find("[%c|]") or type(defaults) ~= "table" or not next(defaults)
+            or (onApply ~= nil and type(onApply) ~= "function")
+            or (validate ~= nil and type(validate) ~= "function")
+            or (migrate ~= nil and type(migrate) ~= "function") then return nil end
+        local folder = "plugin:" .. id .. ":" .. key
+        if registered[folder] then return nil end
+        local schema = {}
+        for k, v in pairs(defaults) do
+            if not ValidId(k) or not ValidScalar(v) then return nil end
+            schema[k] = v
+        end
+
+        local root = EllesmereUIDB
+        local active = root and root.profiles and root.profiles[root.activeProfile or "Default"]
+        local seed = migrate and not (active and active.addons and active.addons[folder])
+        local svName = folder .. "DB"
+        local db = EllesmereUI.Lite.NewDB(svName, { profile = schema })
+        registered[folder] = {
+            defaults = schema, validate = validate,
+            apply = onApply and function() xpcall(onApply, geterrorhandler()) end,
+        }
+        ADDON_DB_MAP[#ADDON_DB_MAP + 1] = {
+            folder = folder, canon = folder, display = label, svName = svName, hostAddon = id,
+        }
+        FOLDER_TO_CANON[folder], CANON_TO_FOLDER[folder], FOLDER_HOST[folder] = folder, folder, id
+
+        local function Normalize()
+            EllesmereUI._CleanPluginProfile(folder, db.profile)
+            EllesmereUI.Lite.DeepMergeDefaults(db.profile, schema)
+        end
+        Normalize()
+        if seed then
+            -- File-scope registration precedes loading the plugin's own SVs.
+            local function Seed()
+                xpcall(function() migrate(db.profile) end, geterrorhandler())
+                Normalize()
+            end
+            -- The first result is true even while the files are being loaded,
+            -- before this addon's saved variables have been restored.
+            local _, loaded = C_AddOns.IsAddOnLoaded(id)
+            if loaded then
+                Seed()
+            else
+                local frame = CreateFrame("Frame")
+                frame:RegisterEvent("ADDON_LOADED")
+                frame:SetScript("OnEvent", function(self, _, name)
+                    if name ~= id then return end
+                    self:UnregisterAllEvents()
+                    self:SetScript("OnEvent", nil)
+                    Seed()
+                    EllesmereUI._RefreshPluginProfile(folder)
+                end)
+            end
+        end
+        return db
+    end
+end
+
+-- Keep unknown plugin data out of both directions, including inactive-profile
+-- exports. Never mutate the source store when filtering a partial payload.
+local function ProfileBlob(folder, blob)
+    if type(folder) ~= "string" or folder:sub(1, 7) ~= "plugin:" then return blob end
+    if type(blob) ~= "table" or not EllesmereUI._HasPluginProfile(folder) then return nil end
+    local copy = {}
+    for key, value in pairs(blob) do
+        if EllesmereUI._ValidPluginSetting(folder, key, value) then copy[key] = value end
+    end
+    return copy
+end
+
 -- Re-key an addons table from this build's local db.folder keys to canonical
 -- keys (used on export). Unknown keys pass through unchanged.
 local function AddonsToCanon(addons)
     if type(addons) ~= "table" then return addons end
     local out = {}
     for k, v in pairs(addons) do
-        out[FOLDER_TO_CANON[k] or k] = v
+        out[FOLDER_TO_CANON[k] or k] = ProfileBlob(k, v)
     end
     return out
 end
@@ -118,7 +241,7 @@ local function CanonToLocal(addons)
     if type(addons) ~= "table" then return addons end
     local out = {}
     for k, v in pairs(addons) do
-        out[CANON_TO_FOLDER[k] or k] = v
+        out[CANON_TO_FOLDER[k] or k] = ProfileBlob(k, v)
     end
     return out
 end
@@ -851,6 +974,7 @@ local function RepointAllDBs(profileName)
                 profileData.addons[folder] = {}
             end
             db.profile = profileData.addons[folder]
+            EllesmereUI._CleanPluginProfile(folder, db.profile)
             db._profileName = profileName
             -- Re-merge defaults so new profile has all keys
             if db._profileDefaults then
@@ -1057,7 +1181,7 @@ function EllesmereUI.SnapshotAllAddons()
         if EllesmereUI.IsModuleAddonLoaded(entry.folder) then
             local profile = GetAddonProfile(entry)
             if profile then
-                data.addons[entry.folder] = DeepCopy(profile)
+                data.addons[entry.folder] = DeepCopy(ProfileBlob(entry.folder, profile))
             end
         end
     end
@@ -1158,8 +1282,8 @@ function EllesmereUI.ApplyProfileData(profileData)
     end
 
     for _, entry in ipairs(ADDON_DB_MAP) do
-        local snap = profileData.addons[entry.folder]
-        if snap and IsAddonLoaded(entry.folder) then
+        local snap = ProfileBlob(entry.folder, profileData.addons[entry.folder])
+        if snap and EllesmereUI.IsModuleAddonLoaded(entry.folder) then
             local db = dbByFolder[entry.folder]
             if db then
                 local profile = db.profile
@@ -1499,6 +1623,7 @@ local REFRESH_ADDON_STEPS = {
 --- path this runs from the drain's final execution, so its ordering
 --- guarantees ("after all addons have rebuilt") hold identically.
 local function RefreshAllAddonsTail()
+    EllesmereUI._RefreshPluginProfiles()
     -- After all addons have rebuilt and positioned their frames from
     -- db.profile.positions, re-apply centralized grow-direction positioning (handles
     -- lazy migration of imported TOPLEFT positions to CENTER format) and resync anchor

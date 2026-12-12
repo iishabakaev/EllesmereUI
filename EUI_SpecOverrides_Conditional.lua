@@ -542,8 +542,7 @@ end
 --- True for module folders excluded wholesale from the override systems (drives
 --- the sidebar lock during an editing session). Includes the management
 --- surfaces (Profiles & Presets, Patch Notes, Global Settings): they lock like
---- every other excluded module. Plugin pages ("plugin:" keys) are never part of
---- the override systems, so they are always excluded.
+--- every other excluded module. Plugin pages must opt into native profiles.
 -- Block-scoped: keeps ns out of the main chunk's locals (Lua 5.1 allows ~200).
 do
     local _, ns = ...
@@ -551,13 +550,13 @@ do
 
     function EllesmereUI.SpecOverrides_ModuleExcluded(folder)
         return (type(folder) == "string" and EXCLUDED_CONTEXTS[folder] == true)
-            or ns.IsPluginKey(folder)
+            or (ns.IsPluginKey(folder) and not EllesmereUI._HasPluginProfile(folder))
     end
 
     --- True when a module page is excluded (page-scoped entry, or the whole
     --- module). Drives the page-tab lock while a session is active.
     function EllesmereUI.SpecOverrides_PageExcluded(module, page)
-        if ns.IsPluginKey(module) then return true end
+        if ns.IsPluginKey(module) and not EllesmereUI._HasPluginProfile(module) then return true end
         local ex = module and EXCLUDED_CONTEXTS[module]
         if ex == true then return true end
         if type(ex) == "table" and page then return ex[page] == true end

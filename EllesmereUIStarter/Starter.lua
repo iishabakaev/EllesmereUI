@@ -1,6 +1,7 @@
 if EUI_CLIENT_BLOCKED then return end
 local addon, ns = ...
 local E = EllesmereUI
+local view
 if not E.IS_FOREVER then return end
 
 local modes = { "solo", "party", "dungeon", "raid", "pvp" }
@@ -34,15 +35,15 @@ local function Describe(p)
     return E.L(builds[p.tree].name) .. " / " .. mode .. " / " .. devices[p.device]
 end
 
-local function Save(p)
+local function Save(p, parent)
     local data = ns.Data(true)
     if not data or not (p or data.active) then return end
     local function Change()
         data.previous = data.active
         data.active = p
     end
-    if E._UndoDo then
-        E._UndoDo(panel, EllesmereUI.L("Starter"), Describe(p), function() return data end, ns.Sync, Change)
+    if parent and E._UndoDo then
+        E._UndoDo(parent, EllesmereUI.L("Starter"), Describe(p), function() return data end, ns.Sync, Change)
     else
         Change()
     end
@@ -51,11 +52,11 @@ local function Save(p)
     if InCombatLockdown() then E.Print(EllesmereUI.L("Starter will update after combat.")) end
 end
 
-local function Stop()
-    Save(nil)
+local function Stop(parent)
+    Save(nil, parent)
 end
 
-local function Apply(profile)
+local function Apply(profile, parent)
     if not profile then return E.Print(EllesmereUI.L("No previous Starter layout.")) end
     local p, data = Copy(profile), ns.Data()
     if data and data.active and Describe(data.active) == Describe(p) then return ns.Sync() end
@@ -63,13 +64,13 @@ local function Apply(profile)
         title = EllesmereUI.L("Activate Starter dock?"),
         message = Describe(p) .. "\n" .. EllesmereUI.L("Use free keys for this character until /euistarter stop. Existing bars, bindings and talents stay intact."),
         confirmText = EllesmereUI.L("Activate"), cancelText = EllesmereUI.L("Cancel"),
-        undoOwnStep = true, onConfirm = function() Save(p) end,
+        undoOwnStep = true, onConfirm = function() Save(p, parent) end,
     })
 end
 
-local function Undo()
+local function Undo(parent)
     local data = ns.Data()
-    Apply(data and data.previous)
+    Apply(data and data.previous, parent)
 end
 
 local function Group(row)
@@ -150,7 +151,7 @@ end
 
 local function Text(parent, x, y, size)
     local fs = parent:CreateFontString(nil, "OVERLAY")
-    E.ApplyModuleFont(fs, nil, size, "essentials")
+    if view then view:Font(fs, size) else E.ApplyModuleFont(fs, nil, size, "essentials") end
     fs:SetPoint("TOPLEFT", x, -y)
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
@@ -205,7 +206,7 @@ local function Build()
     E.PP.CreateBorder(panel, .24, .26, .29, 1)
     local title = Text(panel, 16, 16, 16)
     title:SetText(EllesmereUI.L("Starter"))
-    title:SetTextColor(E.GetAccentColor())
+    if view then view:Accent(title) else title:SetTextColor(E.GetAccentColor()) end
     status = Text(panel, 155, 18, 12)
     Button(576, 10, 162, EllesmereUI.L("Reset dock position"), ns.ResetPosition)
     Button(744, 10, 30, "X", function() panel:Hide() end)
@@ -262,7 +263,7 @@ local function Build()
     search:SetPoint("TOPLEFT", 94, -513)
     search:SetSize(295, 26)
     search:SetTextInsets(6, 6, 0, 0)
-    search:SetFont(E.GetFontPath(), 12, "")
+    if view then view:Font(search, 12) else search:SetFont(E.GetFontPath(), 12, "") end
     search:SetAutoFocus(false)
     search:SetMaxLetters(80)
     E.PP.CreateBorder(search, .24, .26, .29, 1)
@@ -272,10 +273,18 @@ local function Build()
     Button(665, 513, 51, "<", function() Scroll(-visible) end)
     Button(722, 513, 51, ">", function() Scroll(visible) end)
     panel:SetScript("OnHide", function() search:ClearFocus(); E.HideWidgetTooltip() end)
+    if view then view:Attach(panel) end
     E.RegisterEscapeClose(panel)
 end
 
-local function Open(preferred)
+local function Preview()
+    local p = view and view:Prefs() or {}
+    local mode = "solo"
+    for _, key in ipairs(modes) do if key == p.mode then mode = key end end
+    return { tree = builds[p.tree] and p.tree or 1, mode = mode, device = devices[p.device] and p.device or 1 }
+end
+
+local function Open(preferred, usePreview)
     if panel and panel:IsShown() and not preferred then return panel:Hide() end
     if InCombatLockdown() then return E.Print(EllesmereUI.L("Open Starter after combat.")) end
     if not panel then
@@ -284,11 +293,24 @@ local function Open(preferred)
         Build()
     end
     local data = ns.Data()
-    draft = Copy(data and (data.active or data.previous)) or { tree = 1, mode = "solo", device = 1 }
+    draft = not usePreview and Copy(data and (data.active or data.previous)) or Preview()
     tab, offset = preferred or 1, 0
     panel:Show()
     ns.Redraw()
     search:SetText("")
+end
+
+function E.OpenStarter(controls)
+    if InCombatLockdown() then return E.Print(EllesmereUI.L("Open Starter after combat.")) end
+    if panel and panel:IsShown() then
+        if controls then
+            tab, offset = 5, 0
+            search:SetText("")
+            ns.Redraw()
+        end
+        return panel:Raise()
+    end
+    Open(controls and 5 or 1)
 end
 
 local function BuildPage(_, parent, y)
@@ -296,12 +318,39 @@ local function BuildPage(_, parent, y)
     local _, h = W:SectionHeader(parent, "STARTER", y)
     y = y - h
     _, h = W:DualRow(parent, y,
-        { type = "button", text = "Open Starter", onClick = function() Open() end },
-        { type = "button", text = "Stop dock", onClick = Stop })
+        { type = "button", text = "Open Starter", noCapture = true, onClick = function() E.OpenStarter() end },
+        { type = "button", text = "Stop dock", noCapture = true, onClick = function() Stop(parent) end })
+    if view then
+        local choices = {}
+        for i, key in ipairs(modes) do choices[key] = modeNames[i] end
+        y = y - h
+        _, h = W:DualRow(parent, y,
+            view:Option("dropdown", "mode", "Preview activity", { values=choices }),
+            view:Option("dropdown", "device", "Preview controls", { values=devices }))
+        y = y - h
+        _, h = W:DualRow(parent, y,
+            view:Option("dropdown", "tree", "Preview talent tree", { values=ns.TreeNames(class) }),
+            { type="button", text="Preview layout", noCapture=true, onClick=function() Open(1, true) end })
+        y = y - h
+        _, h = W:DualRow(parent, y,
+            { type="button", text="Restore previous layout", noCapture=true, onClick=function() Undo(parent) end },
+            { type="button", text="Reset dock position", noCapture=true, onClick=function() ns.ResetPosition(parent) end })
+        return view:Rows(parent, y - h)
+    end
     return math.abs(y - h)
 end
 
 class = select(2, UnitClass("player"))
+if E.NewPluginWindow then
+    view = E.NewPluginWindow(addon, "Planner", "Starter", "Starter",
+        { mode="solo", device=1, tree=1 }, nil, nil, function(key, v)
+            if key == "tree" or key == "device" then return v == 1 or v == 2 or v == 3 end
+            if key ~= "mode" then return true end
+            for _, mode in ipairs(modes) do if v == mode then return true end end
+            return false
+        end)
+end
+
 E.RegisterPlugin(addon, {
     label = "Starter",
     modules = { {

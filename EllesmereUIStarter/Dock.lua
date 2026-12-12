@@ -25,6 +25,10 @@ end
 
 function ns.Tip(button, row)
     local key = row.role and ns.KeyLabel(row)
+    if key and row.kind and row.key and E.ActionBarBindingLabel then
+        local label = E.ActionBarBindingLabel(ns.Conflict(row.key))
+        if label then key = key .. "\n" .. label end
+    end
     if row.spell or row.item then
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
         if row.spell then GameTooltip:SetSpellByID(row.spell) else GameTooltip:SetItemByID(row.item) end
@@ -58,13 +62,13 @@ local function Anchor()
     else dock:SetPoint("TOP", UIParent, "TOP", 0, -70) end
 end
 
-local function SavePosition(pos)
+local function SavePosition(pos, parent)
     local data = ns.Data()
     if not data or not (pos or data.position) then return end
     local function Change() data.position = pos end
-    if E._UndoDo then
+    if parent and E._UndoDo then
         local label = pos and EllesmereUI.L("Move dock") or EllesmereUI.L("Reset dock position")
-        E._UndoDo(dock, EllesmereUI.L("Starter"), label, function() return data end, Anchor, Change)
+        E._UndoDo(parent, EllesmereUI.L("Starter"), label, function() return data end, Anchor, Change)
     else
         Change()
     end
@@ -79,13 +83,13 @@ local function StopDrag()
     if point then SavePosition({ point = point, relative = relative, x = x, y = y }) end
 end
 
-function ns.ResetPosition()
+function ns.ResetPosition(parent)
     if InCombatLockdown() then
         E.Print(EllesmereUI.L("Starter will update after combat."))
-        return E.CombatQueue.Defer("EUIStarterReset", ns.ResetPosition)
+        return E.CombatQueue.Defer("EUIStarterReset", function() ns.ResetPosition(parent) end)
     end
     StopDrag()
-    SavePosition(nil)
+    SavePosition(nil, parent)
     Anchor()
 end
 
@@ -112,6 +116,23 @@ local function Build()
     E.ApplyModuleFont(title, nil, 12, "essentials")
     title:SetPoint("TOPLEFT", 9, -8)
     title:SetTextColor(E.GetAccentColor())
+    if not (E.NewPluginWindow and E.RegisterUnlockElements) then return end
+    E:RegisterUnlockElements({ E.MakeUnlockElement({
+        key = addon .. "_Dock", label = EllesmereUI.L("Starter dock"), group = "Starter", order = 2,
+        getFrame = function() return dock end,
+        getSize = function() return dock:GetSize() end,
+        isHidden = function() return not dock:IsShown() end,
+        savePos = function(_, a, b, x, y) SavePosition({ point=a, relative=b, x=x, y=y }) end,
+        loadPos = function()
+            local data = ns.Data()
+            local p = data and data.position
+            if p then return { point=p.point, relPoint=p.relative, x=p.x, y=p.y } end
+        end,
+        clearPos = function() SavePosition(nil) end,
+        applyPos = Anchor, noInitHook = true, noSpecLayout = true,
+        noAnchorTo = true, noAnchorTarget = true,
+        elementOptions = { module = E.GetPluginModuleKey(addon, "Planner"), page = "Starter" },
+    }) }, addon)
 end
 
 local function Hover(self)
