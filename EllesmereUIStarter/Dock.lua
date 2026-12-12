@@ -19,6 +19,10 @@ function ns.Conflict(key)
     if active and active ~= "" and not active:match("^CLICK EUIStarterAction%d+:") then return active end
 end
 
+function ns.CanTrain(row)
+    return E.OpenTrainingPlanner and row.spell and not row.kind and not row.pet and not row.passive
+end
+
 function ns.Tip(button, row)
     local key = row.role and ns.KeyLabel(row)
     if row.spell or row.item then
@@ -26,6 +30,9 @@ function ns.Tip(button, row)
         if row.spell then GameTooltip:SetSpellByID(row.spell) else GameTooltip:SetItemByID(row.item) end
         if row.kind == "macro" then GameTooltip:AddLine(row.name, E.GetAccentColor()) end
         if key then GameTooltip:AddLine(key, E.GetAccentColor()) end
+        if ns.CanTrain(row) then
+            GameTooltip:AddLine(EllesmereUI.L("Alt-click to search saved trainer visits."), E.GetAccentColor())
+        end
         GameTooltip:Show()
     else
         local text = row.name
@@ -40,21 +47,63 @@ function ns.Leave(button)
     E.HideWidgetTooltip()
 end
 
+local moving
+local function Anchor()
+    if not dock then return end
+    if InCombatLockdown() then return E.CombatQueue.Defer("EUIStarterAnchor", Anchor) end
+    local data = ns.Data()
+    local pos = data and data.position
+    dock:ClearAllPoints()
+    if pos then dock:SetPoint(pos.point, UIParent, pos.relative, pos.x, pos.y)
+    else dock:SetPoint("TOP", UIParent, "TOP", 0, -70) end
+end
+
+local function SavePosition(pos)
+    local data = ns.Data()
+    if not data or not (pos or data.position) then return end
+    local function Change() data.position = pos end
+    if E._UndoDo then
+        local label = pos and EllesmereUI.L("Move dock") or EllesmereUI.L("Reset dock position")
+        E._UndoDo(dock, EllesmereUI.L("Starter"), label, function() return data end, Anchor, Change)
+    else
+        Change()
+    end
+end
+
+local function StopDrag()
+    if not moving then return end
+    if InCombatLockdown() then return E.CombatQueue.Defer("EUIStarterDrag", StopDrag) end
+    moving = nil
+    dock:StopMovingOrSizing()
+    local point, _, relative, x, y = dock:GetPoint(1)
+    if point then SavePosition({ point = point, relative = relative, x = x, y = y }) end
+end
+
+function ns.ResetPosition()
+    if InCombatLockdown() then
+        E.Print(EllesmereUI.L("Starter will update after combat."))
+        return E.CombatQueue.Defer("EUIStarterReset", ns.ResetPosition)
+    end
+    StopDrag()
+    SavePosition(nil)
+    Anchor()
+end
+
 local function Build()
     owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
     buttons = {}
     dock = CreateFrame("Frame", nil, UIParent)
-    dock:SetPoint("TOP", 0, -70)
     dock:SetMovable(true)
     dock:SetClampedToScreen(true)
     dock:EnableMouse(true)
     dock:RegisterForDrag("LeftButton")
     dock:SetScript("OnDragStart", function(self)
-        if not InCombatLockdown() then self:StartMoving() end
+        if not InCombatLockdown() then
+            moving = true
+            self:StartMoving()
+        end
     end)
-    dock:SetScript("OnDragStop", function(self)
-        if not InCombatLockdown() then self:StopMovingOrSizing() end
-    end)
+    dock:SetScript("OnDragStop", StopDrag)
     local bg = dock:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(.025, .04, .05, .96)
@@ -207,11 +256,13 @@ local function Refresh()
     if not db or not db.active then
         events:UnregisterAllEvents()
         if owner and showing then
+            StopDrag()
             bindingSig, showing = nil, nil
             owner:Execute([[self:ClearBindings()]])
             dock:Hide()
         end
     else
+        local restore = not showing
         if not dock then Build() end
         local changed = full or not showing
         if changed then
@@ -234,6 +285,7 @@ local function Refresh()
         full, petChanged, bagChanged = nil, nil, nil
         if not changed then return end
         Paint()
+        if restore then Anchor() end
     end
     if ns.Redraw then ns.Redraw() end
 end

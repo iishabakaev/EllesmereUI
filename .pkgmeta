@@ -68,6 +68,7 @@ ignore:
   - EllesmereUIBlizzardSkin/ARCHITECTURE.md
   - README.md
   - PLUGIN_TECH_SPEC.md
+  - ORIGINAL_ELLESMERE_RU.md
   - CHANGELOG.md
   - AGENTS.md
   - EllesmereUISimpleLootCouncil

@@ -43,11 +43,11 @@ local function Button(parent, label, w, h, click)
     return b
 end
 
-local function Waypoint(x, y)
+local function Waypoint(x, y, title)
     if map and EUI.PlanTravelRoute and IsAltKeyDown() then
         local id = map
         frame:Hide()
-        return EUI.PlanTravelRoute(id, x, y, EllesmereUI.L("Atlas pin"))
+        return EUI.PlanTravelRoute(id, x, y, title or EllesmereUI.L("Atlas pin"))
     end
     if not map or InCombatLockdown() or not C_Map.CanSetUserWaypointOnMap(map) then
         status:SetText(EllesmereUI.L("Waypoints unavailable here or in combat."))
@@ -115,7 +115,7 @@ local function Draw()
         used = used + 1
         local b = pins[used]
         if not b then
-            b = Button(canvas, "", 21, 21, function(self) Waypoint(self.x, self.y) end)
+            b = Button(canvas, "", 21, 21, function(self) Waypoint(self.x, self.y, self.entry.title) end)
             b:SetScript("OnEnter", Tip)
             b:SetScript("OnLeave", EUI.HideWidgetTooltip)
             pins[used] = b
@@ -250,7 +250,7 @@ end
 local function Select(b)
     local e = b.entry
     local p = e.points[1]
-    if IsShiftKeyDown() or (EUI.PlanTravelRoute and IsAltKeyDown()) then Waypoint(p.x, p.y) return end
+    if IsShiftKeyDown() or (EUI.PlanTravelRoute and IsAltKeyDown()) then Waypoint(p.x, p.y, e.title) return end
     if selected == e.id then selected = nil
     else
         selected = e.id
@@ -310,7 +310,9 @@ local function Build()
     local hint = Text(frame, 12)
     hint:SetPoint("BOTTOMLEFT", 14, 9)
     hint:SetTextColor(0.70, 0.76, 0.80)
-    hint:SetText(EllesmereUI.L("Wheel to zoom   /   Drag to pan   /   Click a zone or quest   /   Right-click for parent   /   Click pin or Shift-click map to navigate"))
+    local help = EllesmereUI.L("Wheel to zoom   /   Drag to pan   /   Right-click for parent   /   Click pin or Shift-click map for waypoint")
+    if EUI.PlanTravelRoute then help = help .. "   /   " .. EllesmereUI.L("Alt-click to route") end
+    hint:SetText(help)
     search = CreateFrame("EditBox", nil, frame)
     search:SetPoint("TOPLEFT", 644, -46)
     search:SetSize(246, 30)

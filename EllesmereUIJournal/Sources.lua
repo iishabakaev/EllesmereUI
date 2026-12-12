@@ -19,8 +19,8 @@ local function IndexItem(id)
     local sources = db.Item.npcDrops(id)
     if not sources then return end
     for _, npc in ipairs(sources) do
-        local name = db.Npc.name(npc)
-        if names[name] then
+        local name = names[db.Npc.name(npc)]
+        if name then
             local list = drops[name] or {}
             drops[name] = list
             if list[#list] ~= id then list[#list + 1] = id end
@@ -28,14 +28,29 @@ local function IndexItem(id)
     end
 end
 
-local areas
+local areas, linkCache, starterCache, locale
+local function CheckLocale()
+    local current = db.l10n and db.l10n.currentLocale
+    if not linkCache or locale ~= current then
+        locale, linkCache, starterCache = current, {}, {}
+    end
+end
+
 function ns.IndexSources()
     if not db then
         db = GetLibQuestieDB and GetLibQuestieDB(6, addon)
         if not db then return EllesmereUI.L("QuestieDB unavailable") end
         quests, drops, names, areas = {}, {}, {}, Areas()
+        CheckLocale()
+        local aliases = locale and locale ~= GetLocale() and ns.BossNames and ns.BossNames(locale)
         for _, place in ipairs(ns.List("Dungeons")) do
-            for _, boss in ipairs(place.bosses) do names[boss[2]] = true end
+            for _, boss in ipairs(place.bosses) do
+                local en = boss[2]
+                names[en] = en
+                if boss.localized then names[boss.localized] = en end
+                if boss.recorded then names[boss.recorded] = en end
+                if aliases and aliases[boss[1]] then names[aliases[boss[1]]] = en end
+            end
         end
         ids, index, phase = db.Quest.GetAllIds(), 1, "Quests"
     end
@@ -67,8 +82,12 @@ end
 
 function ns.Drops(name)
     if not drops or not drops[name] then return end
-    local links = {}
-    for _, id in ipairs(drops[name]) do
+    CheckLocale()
+    local links = linkCache[name] or {}
+    linkCache[name] = links
+    -- Indexing can append IDs between visible refreshes.
+    for i = #links + 1, #drops[name] do
+        local id = drops[name][i]
         links[#links + 1] = ("|Hitem:%d|h[%s]|h"):format(id, db.Item.name(id) or id)
     end
     return links
@@ -104,20 +123,30 @@ function ns.HasQuestStarts(map)
     return quests and quests[map] ~= nil
 end
 
+local function Quest(id)
+    if starterCache[id] then return starterCache[id] end
+    local q = db.Quest
+    local data = { name = q.name(id) or id }
+    local starts = q.startedBy(id) or {}
+    for group, entity in ipairs({ db.Npc, db.Object, db.Item }) do
+        for _, key in ipairs(starts[group] or {}) do
+            local text, pin = Starter(entity, key)
+            data[#data + 1] = { text = "    " .. text, pin = pin }
+        end
+    end
+    starterCache[id] = data
+    return data
+end
+
 function ns.QuestStarts(map, line)
     if not ns.HasQuestStarts(map) then return end
-    local q = db.Quest
+    CheckLocale()
     line(EllesmereUI.L("QuestieDB   /   Dungeon quests (all factions)"), true)
     for _, id in ipairs(quests[map]) do
         local status = C_QuestLog.IsQuestFlaggedCompleted(id) and EllesmereUI.L("[Done]") .. " "
             or C_QuestLog.GetLogIndexForQuestID(id) and EllesmereUI.L("[Log]") .. " " or ""
-        line(status .. (q.name(id) or id), true)
-        local starts = q.startedBy(id) or {}
-        for group, entity in ipairs({ db.Npc, db.Object, db.Item }) do
-            for _, key in ipairs(starts[group] or {}) do
-                local text, pin = Starter(entity, key)
-                line("    " .. text, false, pin)
-            end
-        end
+        local quest = Quest(id)
+        line(status .. quest.name, true)
+        for _, start in ipairs(quest) do line(start.text, false, start.pin) end
     end
 end

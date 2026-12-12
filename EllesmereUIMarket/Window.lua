@@ -4,7 +4,8 @@ local addon, M = ...
 local E = EllesmereUI
 if not (E and E.RegisterPlugin and E.RealmGroupName) then return end
 local panel, status, pageNumber, search
-local rows, items, tabs = {}, {}, {}
+local rows, tabs, other = {}, {}, {}
+local items = other
 local current, page, perPage = "Search", 1, 10
 local metrics = {
     level = "Item level", ITEM_MOD_STRENGTH_SHORT = "Strength", ITEM_MOD_AGILITY_SHORT = "Agility",
@@ -53,19 +54,20 @@ local function Draw()
     end
 end
 
-function M.ShowTab(key, listings, preview)
-    current, page = key, 1
+function M.ShowTab(key, listings, preview, keepPage)
+    if not keepPage or current ~= key then page = 1 end
+    current = key
     M.focus = key
     local source = listings
     if key == "Shopping" then source = M.Shopping()
     elseif key == "Upgrades" then source = M.upgrades
-    elseif key == "Search" and not preview then source = M.results end
-    wipe(items)
-    for _, offer in pairs(source or {}) do items[#items + 1] = offer end
-    table.sort(items, function(a, b)
-        if a.price == b.price then return a.id < b.id end
-        return a.price < b.price
-    end)
+    end
+    wipe(other)
+    items = key == "Search" and not preview and M.sorted or other
+    if source then
+        for _, offer in pairs(source) do other[#other + 1] = offer end
+        table.sort(other, M.Cheaper)
+    end
     local accent = E.HexColor(E.GetAccentColor())
     for tab, label in pairs(tabs) do label:SetText(tab == current and accent .. E.L(tab) .. "|r" or E.L(tab)) end
     if key == "Upgrades" then
@@ -245,9 +247,10 @@ local function Build()
         M.Cancel()
         search:ClearFocus()
         search:SetText("")
-        M.scan, M.partial = nil, nil
+        M.scan, M.partial, M.sorted = nil, nil, nil
         M.results, M.upgrades, M.metric = nil, nil, nil
-        wipe(items)
+        items = other
+        wipe(other)
         for _, row in ipairs(rows) do row.offer = nil end
     end)
     E.RegisterEscapeClose(panel)
@@ -317,8 +320,19 @@ local function Settings(_, parent, y)
         type = "toggle", text = "Share full scan prices",
         tooltip = "Keep unit prices until logout for Forever Essentials. Select Market as the price source there.",
         getValue = function() return M.Settings().sharePrices or false end,
-        setValue = M.SharePrices,
+        setValue = function(v) M.SharePrices(v); E:RefreshPage() end,
     } or E.BlankRowCfg())
+    if E.IS_FOREVER then
+        y = y - h
+        _, h = W:DualRow(parent, y, {
+            type = "toggle", text = "Bag price tooltips",
+            tooltip = "Show the last shared full scan's lowest unit price for this item ID in bags and equipment. All variants combined.",
+            disabled = function() return not M.Settings().sharePrices end,
+            disabledTooltip = "Share full scan prices",
+            getValue = function() return M.Settings().bagPrices or false end,
+            setValue = M.BagPrices,
+        }, E.BlankRowCfg())
+    end
     return math.abs(y - h)
 end
 

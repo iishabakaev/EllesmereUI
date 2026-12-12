@@ -310,6 +310,15 @@ local function Tab(key, label, x, width)
     panel.tabs[key] = title
 end
 
+local function WatchPlayer(visible)
+    if visible then events:RegisterEvent("SPELLS_CHANGED") else events:UnregisterEvent("SPELLS_CHANGED") end
+    if visible or (Enabled() and EllesmereUIDB.trainingReminder) then
+        events:RegisterEvent("PLAYER_LEVEL_UP")
+    else
+        events:UnregisterEvent("PLAYER_LEVEL_UP")
+    end
+end
+
 local function Build()
     local p = CreateFrame("Frame", nil, UIParent)
     panel = p
@@ -326,6 +335,7 @@ local function Build()
     p:EnableMouseWheel(true)
     p:SetScript("OnMouseWheel", function(_, d) p.page = p.page - d; Paint() end)
     p:SetScript("OnHide", function()
+        WatchPlayer(false)
         HideTip()
         p.search:ClearFocus()
         p.search:SetText("")
@@ -402,18 +412,20 @@ local function Build()
     Button(">", 526, 484, 32, function() p.page = p.page + 1; Paint() end)
 end
 
-local function Open()
+local function Open(query)
     if not Enabled() then EUI.OpenPlugin(addon); return end
     if not panel then Build() end
     UpdateKnown()
     panel:SetScale(math.min(1, UIParent:GetWidth() / 592, UIParent:GetHeight() / 541))
-    panel.search:SetText("")
+    WatchPlayer(true)
+    panel.search:SetText(type(query) == "string" and query or "")
     panel:Show()
     SelectTab("all")
 end
 
-function EUI.OpenTrainingPlanner()
-    if panel and panel:IsShown() then panel:Raise() else Open() end
+function EUI.OpenTrainingPlanner(query)
+    if not panel or not panel:IsShown() or query then Open(query) end
+    if panel and panel:IsShown() then panel:Raise() end
 end
 
 local function Remind(level)
@@ -431,12 +443,27 @@ local function Remind(level)
     end
 end
 
+local function RefreshPlayer()
+    if not panel or not panel:IsShown() then return end
+    if InCombatLockdown() then
+        EUI.CombatQueue.Defer("EUITrainingPlayer", RefreshPlayer)
+        return
+    end
+    UpdateKnown()
+    Refresh()
+end
+
+local capturePending, reminderLevel
 local function Scan()
     queued = nil
-    if not atTrainer then return end
-    Capture()
-    if panel and panel:IsShown() then UpdateKnown() end
-    Refresh()
+    if capturePending and atTrainer then Capture() end
+    capturePending = nil
+    RefreshPlayer()
+    if reminderLevel and Enabled() and EllesmereUIDB.trainingReminder then
+        if not panel or not panel:IsShown() then UpdateKnown() end
+        Remind(reminderLevel)
+    end
+    reminderLevel = nil
 end
 
 local function OnEvent(_, event, arg)
@@ -446,27 +473,27 @@ local function OnEvent(_, event, arg)
     end
     if event == "TRAINER_CLOSED" then
         if not atTrainer then return end
-        live, atTrainer = nil, nil
-    elseif event == "PLAYER_LEVEL_UP" then
-        UpdateKnown()
-        Remind(tonumber(arg))
-    else
-        if event == "TRAINER_SHOW" then atTrainer = true end
-        live = nil
-        if atTrainer and not queued then
-            queued = true
-            C_Timer.After(0, Scan)
-        end
+        live, atTrainer, capturePending = nil, nil, nil
+        Refresh()
         return
+    elseif event == "PLAYER_LEVEL_UP" then
+        if EllesmereUIDB.trainingReminder then reminderLevel = tonumber(arg) end
+    elseif event ~= "SPELLS_CHANGED" then
+        if event == "TRAINER_SHOW" then atTrainer = true end
+        if not atTrainer then return end
+        live, capturePending = nil, true
     end
-    Refresh()
+    if not queued then
+        queued = true
+        C_Timer.After(0, Scan)
+    end
 end
 
 local function Apply()
     events:UnregisterAllEvents()
     if not Enabled() then
         if panel then panel:Hide() end
-        live, atTrainer = nil, nil
+        live, atTrainer, capturePending, reminderLevel = nil, nil, nil, nil
         return
     end
     events:SetScript("OnEvent", OnEvent)
@@ -476,7 +503,7 @@ local function Apply()
     events:RegisterEvent("TRAINER_CLOSED")
     events:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW")
     events:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE")
-    if EllesmereUIDB.trainingReminder then events:RegisterEvent("PLAYER_LEVEL_UP") end
+    WatchPlayer(panel and panel:IsShown())
     if ClassTrainerFrame and ClassTrainerFrame:IsShown() then
         atTrainer = true
         Capture()

@@ -50,7 +50,7 @@ After the changes the same scenarios passed. The Journal burst preserved the fin
 
 **Scope.** Keep route planning in an independently enabled addon. Atlas and Dungeon Journal can send destinations directly when Routes is installed. Preserve their existing click actions otherwise. Reuse Forever Essentials' exits, crossings, entrances, flight lengths and learned timings. Use the existing Waypoint Arrow and world navigation for direction. No automatic casts, purchases or changes to a user's pin.
 
-- **R1 — Target integrity.** Accept map pins, tracked quests, corpses, explicit map coordinates, service and entrance selections. Normalize continent pins to supported zones. Invalid or unavailable targets must clear previous clickable guidance and ETA. Bound numeric map IDs before API calls. Repeated nearby commands remain in the same mode.
+- **R1 — Target integrity.** Accept map pins, tracked quests, corpses, explicit map coordinates, service and entrance selections. Normalize continent pins to supported zones. Reject invalid inputs before changing the current plan. Clear stale guidance and ETA when an accepted destination cannot be reached. Bound numeric map IDs before API calls. Repeated nearby commands remain in the same mode.
 - **R2 — Travel cost.** Minimize estimated elapsed time through directed zone gates, faction-appropriate transport and known flight connections. Display departure coordinates, approximate leg times and a total. Preserve a manual no-flight choice. Explain unreachable destinations. Ghost travel must not rely on flight access.
 - **R3 — Nearby and interactions.** Search services by role or name, with optional QuestieDB. Index only by request in bounded batches. Cancel work on close. Sort same-zone results by distance. Step clicks alone replace the map pin. Replan on zone changes and allow manual refresh. Apply shared style and localization criteria.
 
@@ -88,3 +88,39 @@ Keep Starter as a standalone Forever plugin. Let the player preview a specializa
 | Support focus actions safely | Offer learned focus controls as explicit clicks using localized spell names and a focus condition. Do not change the player's current target or save macros. |
 
 In game, test a new character, a level 60 character and a pet class. Check temporary keys across reload, combat, changing party targets, changing pets, spending talents and moving the dock. Verify gamepad modifiers, all five activities, display scale and tooltips in the actual client before release.
+
+## Second review against cbeaf6a9a
+
+These decisions refine the earlier acceptance checks. Keep six optional addons. Atlas and Journal provide destinations while Routes plans travel. Market owns quotes. Training owns trainer records. Starter suggests actions. Clients with one plugin enabled must not require the other five.
+
+### Market, Training and Starter
+
+- M3. Bound the wait for browse, owned auctions and replication. On timeout, release the request and explain how to retry. Ignore stale callbacks after completion, cancellation or another request. A working scan batch must never expire. Never change the current tab on a late response.
+- M4. Prepare a sorted Search view once per snapshot with bounded work for full scans. Reuse it until replacement or close. When prices change during Shopping, update the visible list and keep the page in range. No automatic searches.
+- T3. Coalesce learned spell and level refreshes for the visible planner independently of chat reminders. Closing the window must release UI-only subscriptions.
+- S3. Alt-click an unlearned Starter skill to look up its localized name in Training when installed. Keep the existing setup path if recording is disabled. Normal clicks and skipped skills remain unchanged.
+- S4. Remember the dock anchor per character, clamp it and provide a reset. If combat begins mid-drag, defer the stop or reset through CombatQueue. Test reload, reset and combat without editing protected frames.
+
+### Navigation and Journal
+
+- J3. Match recorded loot by encounter ID and preserve legacy name fallback. Accept localized encounter names alongside English for search and QuestieDB lookup without changing global locale. Verify Russian and English.
+- J4. Cache static database links, drop rows and quest start locations on demand. Invalidate when the source changes. Keep quest state and wishlist stars live. Refreshing rolls must not repeat spawn lookups.
+- A3. Alt-click an arbitrary Atlas map coordinate with Routes enabled. Send the actual quest title when routing from a pin or row. Preserve normal map navigation and Shift-click waypoints without Routes. Check zoomed coordinates.
+- R7. Validate incoming destinations before dropping the current route or canceling service indexing. A missing pin or invalid coordinate must explain the failure and leave the previous journey intact. A valid destination supersedes it.
+
+### Category evidence and scope
+
+The comparisons below use public feature descriptions and [player reports on Forever setups](https://www.reddit.com/r/wowaddons/comments/1xp4lyn/what_addons_are_you_using_in_wow_forever/). They identify useful workflows. They do not measure market share or prove a universal preference.
+
+| Category and references | Player need and decision |
+| --- | --- |
+| [Auctionator](https://www.curseforge.com/wow/addons/auctionator), [Cheap Upgrades](https://www.curseforge.com/wow/addons/cheap-upgrades) | Compare prices before spending gold. Market reuses a full scan for shopping, upgrade ranking and item values. [Players specifically mention prices in tooltips](https://www.reddit.com/r/classicwow/comments/1xmvn1o/top_12_addons_to_preinstall/). M5 adds opt-in bag and equipment prices from the last shared scan on Forever. Include the scan time, avoid duplicate Journal lines, ignore secret IDs and stop showing prices when sharing is disabled. A single stat comparison cannot predict actual DPS. |
+| [OpenMap](https://www.curseforge.com/wow/addons/openmap), [Questie](https://www.curseforge.com/wow/addons/questie) | Pan to quest objectives without losing the list. Keep possible starts optional so players can explore. Atlas uses zone maps, with a direct route shortcut at the clicked position. Original map overlays and quest tracking belong to EllesmereUI. |
+| [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal), [Ajax Journal](https://www.curseforge.com/wow/addons/ajax-journal), [Dicebound](https://www.curseforge.com/wow/addons/dicebound) | Decide which dungeon to join and see who won a drop. Use one Journal for boss records, quests, wanted items and roll history. Keep live rolls and group invitations in the original modules. Distinguish observed loot from possible drops. |
+| [What's Training?](https://www.curseforge.com/wow/addons/whats-training), [leveling feedback](https://www.reddit.com/r/WowUI/comments/1xn6vnh/addon_small_addon_that_shows_what_you_gained_and/) | Avoid missing a rank and plan trainer costs. Training uses recorded prices and live recipe data. Starter can look up an unlearned action. Missing data must never imply that a skill is free or available. |
+| [Shortest Path Forever](https://www.curseforge.com/wow/addons/shortest-path-forever), [Forever Travel Guide](https://www.curseforge.com/wow/addons/forever-travel-guide) | Select the next useful departure point across travel modes. Keep Routes independent so it also serves players using the original world map. Retain the current plan on invalid input. Distances within a zone are estimates. |
+| ForeverStarter and [KeyBindProfiles](https://www.curseforge.com/wow/addons/keybindprofiles) | Start a new character without losing existing controls. Use reversible layouts and saved placement. Permanent assignments, custom menus and macros stay in the original controls described in the [Russian guide](ORIGINAL_ELLESMERE_RU.md). |
+
+### Second review checks
+
+The Lua 5.1 suite exercises all six manifests. A synthetic full scan with 10,031 distinct item IDs checked sort order, cancellation during sorting, preservation of Shopping page two and reuse of the sorted result. Timeout tests cover retry and stale timer callbacks. Other tests cover Russian encounter lookup, repeated database reads, invalid route replacements, zoomed map clicks, visible training refreshes, the unlearned-skill shortcut, and dock placement across login and combat. These are mocked checks. Live client timings, taint, actual auction service delays and frame layout still require in-game verification.

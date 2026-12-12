@@ -205,15 +205,18 @@ local function CancelIndexing()
 end
 
 local function Choose(p, message)
+    local candidate = ns.Destination(p)
+    if not candidate then
+        status:SetText(message or EllesmereUI.L("Location unavailable. Select a place or set a map pin."))
+        return false
+    end
     CancelIndexing()
-    target = ns.Destination(p)
+    target = candidate
     Follow()
     search:ClearFocus()
     Paint(list, list.offset)
     Plan()
-    if target then return true end
-    status:SetText(message or EllesmereUI.L("No location available for that target."))
-    return false
+    return true
 end
 
 local function Pin()

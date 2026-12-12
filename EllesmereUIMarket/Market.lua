@@ -42,13 +42,35 @@ local function UpdateList(offers)
     end
 end
 
-local prices
-local function Publish(snapshot)
-    prices = snapshot
+local prices, scanTime, hooked
+local function BagPrice(tooltip, data)
+    if not prices or not EllesmereUIMarketDB.bagPrices or tooltip ~= GameTooltip then return end
+    if issecretvalue(data) or not data or issecretvalue(data.id) or not data.id or tooltip:IsForbidden() then return end
+    local price = prices[data.id]
+    if not price then return end
+    local info = tooltip:GetPrimaryTooltipInfo()
+    if not info or issecretvalue(info.getterName) then return end
+    if info.getterName ~= "GetBagItem" and info.getterName ~= "GetInventoryItem" then return end
+    tooltip:AddLine(EllesmereUI.Lf("Market per item (%s): %s", scanTime, C_CurrencyInfo.GetCoinTextureString(price)), E.GetAccentColor())
+end
+
+local function EnableTooltip()
+    if hooked or not prices or not EllesmereUIMarketDB.bagPrices then return end
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, BagPrice)
+    hooked = true
+end
+
+local function Publish(snapshot, now)
+    prices, scanTime = snapshot, snapshot and date("%d %b %H:%M", now)
+    EnableTooltip()
     if E._JunkItems and E._JunkItems.MarketUpdated then E._JunkItems.MarketUpdated() end
 end
 
 if E.IS_FOREVER then
+    function M.BagPrices(enabled)
+        M.Settings().bagPrices = enabled
+        EnableTooltip()
+    end
     function E.MarketUnitPrice(link)
         if prices then return prices[C_Item.GetItemInfoInstant(link)] end
     end
@@ -62,6 +84,11 @@ local function AtAuction()
     return C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer)
 end
 
+local timeout
+local function StopWaiting()
+    if timeout then timeout:Cancel(); timeout = nil end
+end
+
 local function Begin(tab)
     if not AtAuction() then
         M.Status(EllesmereUI.L("Open the auction house first."))
@@ -72,7 +99,30 @@ local function Begin(tab)
         return false
     end
     M.focus = tab
+    local token
+    token = C_Timer.NewTimer(tab == "Upgrades" and 60 or 20, function()
+        if timeout ~= token then return end
+        timeout = nil
+        M.running, M.checking, M.browsing = nil, nil, nil
+        if M.focus == tab then M.Status(EllesmereUI.L("No auction response. Try again.")) end
+    end)
+    timeout = token
     return true
+end
+
+function M.Cheaper(a, b)
+    if a.price == b.price then return a.id < b.id end
+    return a.price < b.price
+end
+
+local function DisplayResults(offers, sorted, partial)
+    UpdateList(offers)
+    M.results, M.sorted, M.partial = offers, sorted, partial
+    if M.focus == "Shopping" then
+        M.ShowTab("Shopping", nil, nil, true)
+    elseif M.focus == "Search" or M.focus == "Upgrades" and M.scan == offers then
+        M.ShowTab(M.focus)
+    end
 end
 
 function M.Search(text)
@@ -95,6 +145,7 @@ end
 
 function M.Browse()
     if not M.browsing then return end
+    StopWaiting()
     M.browsing = nil
     if not AtAuction() then return end
     local offers, now = {}, time()
@@ -107,9 +158,10 @@ function M.Browse()
                 price = price, time = now }
         end
     end
-    UpdateList(offers)
-    M.results, M.partial = offers, not AH.HasFullBrowseResults()
-    if M.focus == "Search" then M.ShowTab("Search") end
+    local sorted = {}
+    for _, offer in pairs(offers) do sorted[#sorted + 1] = offer end
+    table.sort(sorted, M.Cheaper)
+    DisplayResults(offers, sorted, not AH.HasFullBrowseResults())
 end
 
 function M.CheckListings()
@@ -121,6 +173,7 @@ end
 
 function M.ReadListings()
     if not M.checking then return end
+    StopWaiting()
     M.checking = nil
     if M.focus ~= "Listings" then return end
     local listings, now = {}, time()
@@ -199,11 +252,61 @@ function M.Scan()
 end
 
 function M.Cancel()
+    StopWaiting()
     M.running, M.checking, M.browsing, M.focus = nil, nil, nil, nil
+end
+
+-- Merge bounded runs between frames. The original snapshot stays usable until
+-- all runs have been merged, including when a scan is cancelled mid-sort.
+local function SortScan(offers, rows, done)
+    local size, width, left = #rows, 256, 1
+    if size <= width then
+        table.sort(rows, M.Cheaper)
+        return done(rows)
+    end
+    local scratch, i, j, mid, last, out = {}, nil, nil, nil, nil, 1
+    local function Merge()
+        if M.running ~= offers then return end
+        local budget = 4096
+        while width < size do
+            if not i then
+                mid, last = math.min(left + width - 1, size), math.min(left + width * 2 - 1, size)
+                i, j = left, mid + 1
+            end
+            while out <= last do
+                if budget == 0 then return C_Timer.After(0, Merge) end
+                if j > last or (i <= mid and M.Cheaper(rows[i], rows[j])) then
+                    scratch[out], i = rows[i], i + 1
+                else
+                    scratch[out], j = rows[j], j + 1
+                end
+                out, budget = out + 1, budget - 1
+            end
+            left, i = out, nil
+            if left > size then
+                rows, scratch = scratch, rows
+                left, out, width = 1, 1, width * 2
+            end
+        end
+        done(rows)
+    end
+    local function Runs()
+        if M.running ~= offers then return end
+        local run = {}
+        for k = left, math.min(size, left + width - 1) do run[#run + 1] = rows[k] end
+        table.sort(run, M.Cheaper)
+        for k = 1, #run do rows[left + k - 1] = run[k] end
+        left = left + width
+        if left <= size then return C_Timer.After(0, Runs) end
+        left = 1
+        C_Timer.After(0, Merge)
+    end
+    Runs()
 end
 
 function M.ReadScan()
     if M.running ~= "waiting" then return end
+    StopWaiting()
     local count, now = AH.GetNumReplicateItems(), time()
     local settings = M.Settings()
     local db = { ranking = settings.ranking, minimum = settings.minimum }
@@ -211,7 +314,13 @@ function M.ReadScan()
     local gear, offers, winners = Baseline(metric), {}, {}
     local budget = (tonumber(settings.budget) or 0) * 10000
     local snapshot = E.IS_FOREVER and settings.sharePrices and {} or nil
-    local index = 0
+    local index, rows = 0, {}
+    local function Finish(sorted)
+        M.running = nil
+        if snapshot and settings.sharePrices then Publish(snapshot, now) end
+        M.scan, M.upgrades, M.metric = offers, winners, metric
+        DisplayResults(offers, sorted)
+    end
 
     -- Yield between bounded batches. Hiding the panel cancels outstanding work.
     local function Batch()
@@ -221,8 +330,13 @@ function M.ReadScan()
             local name, _, stack, _, usable, _, _, _, _, buyout, _, _, _, _, _, _, id = AH.GetReplicateItemInfo(index)
             if name and id and id > 0 and stack and stack > 0 and buyout and buyout > 0 and id ~= 82800 then
                 local price = math.ceil(buyout / stack)
-                if not offers[id] or price < offers[id].price then
-                    offers[id] = { id = id, name = name, price = price, time = now }
+                local offer = offers[id]
+                if not offer then
+                    offer = { id = id, name = name, time = now }
+                    offers[id], rows[#rows + 1] = offer, offer
+                end
+                if not offer.price or price < offer.price then
+                    offer.price = price
                     if snapshot then snapshot[id] = price end
                 end
                 if usable and (budget <= 0 or price <= budget) and slots[select(4, C_Item.GetItemInfoInstant(id))] then
@@ -236,11 +350,7 @@ function M.ReadScan()
             if M.focus == "Upgrades" then M.Status(EllesmereUI.Lf("Reading auctions  %d / %d", index, count)) end
             C_Timer.After(0, Batch)
         else
-            M.running = nil
-            if snapshot and settings.sharePrices then Publish(snapshot) end
-            UpdateList(offers)
-            M.scan, M.results, M.upgrades, M.metric, M.partial = offers, offers, winners, metric, nil
-            if M.focus == "Upgrades" or M.focus == "Search" then M.ShowTab(M.focus) end
+            SortScan(offers, rows, Finish)
         end
     end
     M.running = offers

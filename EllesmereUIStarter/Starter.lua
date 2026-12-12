@@ -172,8 +172,14 @@ local function Scroll(n)
 end
 
 local function Visit(b)
-    local link = b.row.link
-    if not link or InCombatLockdown() then return end
+    local row = b.row
+    if not row or InCombatLockdown() then return end
+    if ns.CanTrain(row) and IsAltKeyDown() then
+        panel:Hide()
+        return E.OpenTrainingPlanner(row.name)
+    end
+    local link = row.link
+    if not link then return end
     panel:Hide()
     if link[3] then E[link[1]](link[3]) else E[link[1]]() end
 end
@@ -201,6 +207,7 @@ local function Build()
     title:SetText(EllesmereUI.L("Starter"))
     title:SetTextColor(E.GetAccentColor())
     status = Text(panel, 155, 18, 12)
+    Button(576, 10, 162, EllesmereUI.L("Reset dock position"), ns.ResetPosition)
     Button(744, 10, 30, "X", function() panel:Hide() end)
     for i, build in ipairs(builds) do
         trees[i] = Button(16 + (i-1)*155, 47, 150, E.L(build.name), function()
@@ -306,6 +313,7 @@ SLASH_ELLESMEREUISTARTER1 = "/euistarter"
 SlashCmdList.ELLESMEREUISTARTER = function(msg)
     if msg == "options" then E.OpenPlugin(addon)
     elseif msg == "stop" then Stop()
+    elseif msg == "reset" then ns.ResetPosition()
     elseif msg == "undo" then Undo()
     elseif msg == "build" then Open(6)
     else Open() end

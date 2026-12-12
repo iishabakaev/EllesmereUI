@@ -13,7 +13,7 @@ These six optional addons cover nine reference addons. The choices below favor f
 
 ## Install
 
-1. Use a package built from this checkout. The release packager places each plugin beside `EllesmereUI` under `Interface/AddOns`. When testing from source, use a working EllesmereUI install with libraries and the matching core and options files. Copy each desired plugin directory beside the core. Keep the Forever Essentials folder installed for shared area mappings, entrances and travel data. Enable Forever Essentials for flight estimates.
+1. Use a package built from this checkout. The release packager places each plugin beside `EllesmereUI` under `Interface/AddOns`. When testing from source, use a working EllesmereUI install with libraries and the matching core and options files. Copy each desired plugin directory beside the core. Keep the Forever Essentials folder installed for shared area mappings, entrances and travel data. Enable Forever Essentials for flight estimates. Keep the matching EllesmereUILocales folder installed for Journal boss names.
 2. Enable EllesmereUI, EllesmereUIOptions and the desired plugins in the game's AddOns list. Restart the client after installing new folders. Atlas and Market target retail and WoW Forever. Routes, Journal, Starter and Training target Forever only.
 3. For extra Forever locations and drops, optionally install [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) with [API contract 6](https://github.com/Questie/QuestieDB/blob/master/docs/api.md). Enable it before login. Neither Questie nor a separate map addon is required.
 4. Type `/eui`. Each plugin adds a sidebar section. Search settings by their exact English names below. Existing settings require their corresponding EllesmereUI modules. Accept a reload prompt when offered.
@@ -28,6 +28,8 @@ Open **Market > Auction House > Shopping**. Set **Max gold per item** (zero mean
 4. Click **Listings** to compare your active buyouts with the latest search. Items missing from that search use the last full scan. Hover for the quote source and time. Prices combine variants by item ID. Confirm the actual variant and price in the auction house. Buy, sell and cancel there. Search for **Auction House** in Blizzard Skins+ to style those views.
 
 On Forever, enable **Share full scan prices** before scanning. Under **Forever Essentials > Loot**, enable **Enable Loot Feed** and either **Show Item Price** or **Gold per Hour Tracker**. Turn on **Use Auction Prices** and choose **Market** in its cog. The same source is available under **General > Enable Junk Items Window > Use Auction Prices**. Missing quotes fall back to vendor prices. Shared prices last until logout, reload or disabling sharing. Closing Market cancels pending scans and clears detailed results.
+
+On Forever, enable **Share full scan prices** and **Bag price tooltips** in Market. Run **Full scan** and hover over bag or equipment items. The line shows the scan time and lowest unit price for the item ID across variants. It lasts until logout or until sharing is disabled. If a request times out, retry when the auction house is available.
 
 Market does not simulate specs, calculate crafting profits, automate trades or maintain long-term charts.
 
@@ -51,7 +53,7 @@ Atlas uses individual client maps. It does not stitch the continents into one se
 
 Open **Dungeon Journal > Field Guide** or type `/euijournal`. Select a dungeon to browse bosses. Click an entrance and then the map link printed in chat. The catalog covers 246 encounters across 29 instances from [Blizzard's DungeonEncounter data](https://wago.tools/db2/DungeonEncounter?build=1.60.1.71346).
 
-- `/euijournal quests` shows relevant quests in your log and available reward information. **Load QuestieDB** adds possible dungeon quests for both factions, starter locations and candidate boss drops. Drops depend on exact English boss-name matches. The database cannot guarantee eligibility or complete loot tables.
+- `/euijournal quests` shows relevant quests in your log and available reward information. **Load QuestieDB** adds possible dungeon quests for both factions, starter locations and candidate boss drops. Drops depend on matching boss names in English or an available localized alias. Install the matching EllesmereUILocales folder for translated names. The database cannot guarantee eligibility or complete loot tables.
 - Click a reward or drop on the right to star it. Use `/euijournal wishlist` to review stars. `/euijournal want 12345` toggles item ID 12345.
 - `/euijournal rolls` shows recent drops, votes and winners where the client supplies them. The journal keeps up to 60 drops per character. **Fold** keeps recording kills and rolls in a small strip. **Open** restores it. Closing stops recording. Reopening imports available client loot history.
 
@@ -101,7 +103,7 @@ Routes compares walking between known exits, directed boats, zeppelins, the tram
 
 ## Shortcuts between plugins on Forever
 
-- Alt-click an Atlas quest row to route to its first mapped location. Alt-click an individual pin to choose a different location. In Dungeon Journal, Alt-click an entrance or a mapped quest giver. These shortcuts require Routes.
+- Alt-click a point on the Atlas map to route there, or Alt-click an Atlas quest row to route to its first mapped location. Alt-click an individual pin to choose a different location. In Dungeon Journal, Alt-click an entrance or a mapped quest giver. These shortcuts require Routes.
 - With Routes enabled, revisit a trainer. Alt-left-click a saved skill in Training to plan a return trip. The destination is where you stood during the visit. For a new location, use **Find trainer** in Training or **Find auctioneer** in Market with Routes and QuestieDB. Check that the NPC offers the service you need before setting out.
 - With Market enabled, hover over a right-hand loot row in Dungeon Journal to see a saved price when available. Alt-click it to open a Market search. At the auction house, press **Find** for current listings. Ordinary clicks still toggle the wishlist.
 
@@ -131,9 +133,9 @@ The splits below follow the class's three talent trees in order. The plans use [
 
 1. Choose a specialization and **Solo**, **Party**, **Dungeon**, **Raid** or **PvP**. This changes which actions get the first shortcuts. Use **Talents** or `/euistarter build` for the leveling order. Switch tabs and search to preview available actions.
 2. Click the layout name to cycle **Chords**, **Classic** and **Gamepad**. Chords uses combinations of two modifiers. Classic starts with unmodified keys, then Shift and Alt. Gamepad uses face buttons and the D-pad. Set up Shift, Ctrl and Alt modifiers in the game's controller settings first.
-3. Check **Controls** for existing bindings. A busy shortcut keeps its current assignment. You can still click the corresponding dock button. **Activate** and confirm to show your character's dock. Drag its header out of combat to move it.
+3. Check **Controls** for existing bindings. A busy shortcut keeps its current assignment. You can still click the corresponding dock button. **Activate** and confirm to show your character's dock. Drag its header out of combat to move it. Placement is saved per character. Use **Reset dock position** or `/euistarter reset` to return to the default.
 4. Use **Utility** for Follow target, Sit / stand, Assist, Focus, Stop casting, Dismount and targeting. Learned focus interrupts and control spells appear as click-only buttons. Cooldown swipes update on the dock. Party and Dungeon add party targets. Dungeon and Raid include markers. PvP adds focus targeting and nearest enemy player. Hunter and Warlock get pet commands. Put individual pet abilities on the pet bar first.
-5. Check **Supplies** for supported potions, food, drinks and your Hearthstone. **Professions** covers Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Herbalism, Mining, Skinning, Cooking, First Aid and Fishing. Passive skills are listed for reference. Actions require a learned spell or usable item.
+5. Alt-click an unlearned skill to search saved trainer visits with Training enabled. Check **Supplies** for supported potions, food, drinks and your Hearthstone. **Professions** covers Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Herbalism, Mining, Skinning, Cooking, First Aid and Fishing. Passive skills are listed for reference. Actions require a learned spell or usable item.
 6. **Plugins** opens available companions. Nearby services require Routes and QuestieDB. **Restore previous** or `/euistarter undo` recalls the previous Starter layout. **Stop dock** or `/euistarter stop` releases Starter shortcuts. Changes to the secure buttons wait until combat ends.
 
 Starter saves the selected layout per character. It leaves permanent keybindings, action bars, macros, game settings and talent choices untouched. It cannot restore edits made by the original addon.

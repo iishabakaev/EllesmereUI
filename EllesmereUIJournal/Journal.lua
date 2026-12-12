@@ -25,12 +25,17 @@ local function Init()
             end
         end
     end
+    local localized = ns.BossNames and ns.BossNames(GetLocale()) or {}
     for id, list in pairs(ns.Encounters()) do
         local name = EUI.PlainString(GetRealZoneText(id)) or ("#" .. id)
         local keywords = name
         for _, boss in ipairs(list) do
             bosses[boss[1]] = boss
+            boss.localized = localized[boss[1]]
+            boss.recorded = state.kills[boss[1]]
             keywords = keywords .. " " .. boss[2]
+            if boss.localized then keywords = keywords .. " " .. boss.localized end
+            if boss.recorded then keywords = keywords .. " " .. boss.recorded end
         end
         places[#places + 1] = { key = id, name = name, search = keywords, bosses = list, pins = entrances[id] }
     end
@@ -78,7 +83,8 @@ local function Capture(encounter, drop)
     local start, key = Plain(drop.startTime), Plain(drop.lootListKey)
     if not (link and source and start and key and ItemID(link)) then return end
     local uid = encounter.encounterID .. ":" .. start .. ":" .. key .. ":" .. ItemID(link)
-    local entry = { key = uid, link = link, name = source, start = start, votes = {} }
+    local entry = { key = uid, link = link, name = source, start = start, votes = {},
+        encounterID = encounter.encounterID }
     for _, vote in ipairs(Plain(drop.rollInfos) or {}) do
         if not issecretvalue(vote) then
             local player = EUI.PlainString(vote.playerName)
@@ -179,11 +185,14 @@ function ns.Details(tab, entry)
         Line(EllesmereUI.Lf("Recorded kills    %d / %d", cleared, #entry.bosses), true)
         for _, boss in ipairs(entry.bosses) do
             local name = state.kills[boss[1]]
-            Line((name and "[x]   " or "[ ]   ") .. (name or boss[2]))
+            Line((name and "[x]   " or "[ ]   ") .. (boss.localized or name or boss[2]))
             local seen = {}
             for _, d in ipairs(state.loot) do
-                local id = ItemID(d.link)
-                if d.name == (name or boss[2]) and not seen[id] then
+                local recorded = bosses[d.encounterID]
+                local match = recorded == boss or (not recorded and
+                    (d.name == boss[2] or d.name == name or d.name == boss.localized))
+                local id = match and ItemID(d.link)
+                if id and not seen[id] then
                     Item(rows, d.link, "    " .. EllesmereUI.L("Seen") .. "    ")
                     seen[id] = true
                 end

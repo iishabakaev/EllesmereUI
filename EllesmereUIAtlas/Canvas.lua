@@ -126,7 +126,7 @@ function ns.CreateCanvas(view, navigate, waypoint)
         if x < 0 or y < 0 or x > 1 or y > 1 then return end
         if button == "RightButton" then
             navigate(Map.GetMapInfo(map).parentMapID)
-        elseif IsShiftKeyDown() then
+        elseif IsShiftKeyDown() or (button == "LeftButton" and EllesmereUI.PlanTravelRoute and IsAltKeyDown()) then
             waypoint(x, y)
         else
             local child = Map.GetMapInfoAtPosition(map, x, y)
