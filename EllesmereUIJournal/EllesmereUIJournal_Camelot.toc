@@ -9,6 +9,7 @@
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
 
 ..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_MapTravelData.lua
+..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_Areas.lua
 Encounters.lua
 Sources.lua
 Journal.lua

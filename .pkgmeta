@@ -8,6 +8,7 @@ move-folders:
   EllesmereUI/EllesmereUIAtlas: EllesmereUIAtlas
   EllesmereUI/EllesmereUIJournal: EllesmereUIJournal
   EllesmereUI/EllesmereUIMarket: EllesmereUIMarket
+  EllesmereUI/EllesmereUIStarter: EllesmereUIStarter
   EllesmereUI/EllesmereUITraining: EllesmereUITraining
   EllesmereUI/EllesmereUIActionBars: EllesmereUIActionBars
   EllesmereUI/EllesmereUIQuickdraw: EllesmereUIQuickdraw
@@ -29,6 +30,7 @@ move-folders:
   EllesmereUI/EllesmereUIQoL: EllesmereUIQoL
   EllesmereUI/EllesmereUIQuestTracker: EllesmereUIQuestTracker
   EllesmereUI/EllesmereUIRaidFrames: EllesmereUIRaidFrames
+  EllesmereUI/EllesmereUIRoutes: EllesmereUIRoutes
   EllesmereUI/EllesmereUIResourceBars: EllesmereUIResourceBars
   EllesmereUI/EllesmereUIUnitFrames: EllesmereUIUnitFrames
 
@@ -65,6 +67,7 @@ ignore:
   - EllesmereUILocales/_keys.txt
   - EllesmereUIBlizzardSkin/ARCHITECTURE.md
   - README.md
+  - PLUGIN_TECH_SPEC.md
   - CHANGELOG.md
   - AGENTS.md
   - EllesmereUISimpleLootCouncil

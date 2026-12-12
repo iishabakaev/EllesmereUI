@@ -3,30 +3,13 @@ local addon, ns = ...
 local Log = C_QuestLog
 local db, areas, ids, starts, index
 
--- Forever UiMapAssignment, build 1.60.1.70338. QuestieDB keys spawns by AreaID.
-local function Areas()
-    return {
-        [1411] = 14, [1412] = 215, [1413] = 17, [1416] = 36, [1417] = 45,
-        [1418] = 3, [1419] = 4, [1420] = 85, [1421] = 130, [1422] = 28,
-        [1423] = 139, [1424] = 267, [1425] = 47, [1426] = 1, [1427] = 51,
-        [1428] = 46, [1429] = 12, [1430] = 41, [1431] = 10, [1432] = 38,
-        [1433] = 44, [1434] = 33, [1435] = 8, [1436] = 40, [1437] = 11,
-        [1438] = 141, [1439] = 148, [1440] = 331, [1441] = 400, [1442] = 406,
-        [1443] = 405, [1444] = 357, [1445] = 15, [1446] = 440, [1447] = 16,
-        [1448] = 361, [1449] = 490, [1450] = 493, [1451] = 1377, [1452] = 618,
-        [1453] = 1519, [1454] = 1637, [1455] = 1537, [1456] = 1638, [1457] = 1657,
-        [1458] = 1497, [1459] = 2597, [1460] = 3277, [1461] = 3358, [2482] = 616,
-        [2521] = 16593, [2524] = 16606, [2548] = 16591, [2652] = 16651,
-    }
-end
-
 -- Build only on request, in bounded batches. Pause while hidden.
 function ns.LoadSources()
     if not EllesmereUI.IS_FOREVER or not GetLibQuestieDB then return false end
     db = db or GetLibQuestieDB(6, addon)
     if not db then return false end
     if not starts then
-        areas, ids, starts, index = Areas(), db.Quest.GetAllIds(), {}, 1
+        areas, ids, starts, index = ns.Areas(), db.Quest.GetAllIds(), {}, 1
     end
     return true
 end
@@ -83,7 +66,7 @@ local function Locations(area, id, targets, kind, add)
         -- Sample spread-out points for dense creature spawns.
         for i = 1, #points, math.max(1, math.ceil(#points / 5)) do
             local p = points[i]
-            add(id, p[1] / 100, p[2] / 100, kind, nil, name)
+            if add(id, p[1] / 100, p[2] / 100, kind, nil, name) then return true end
         end
     end
     for group = 1, 3 do
@@ -92,11 +75,14 @@ local function Locations(area, id, targets, kind, add)
             for _, value in ipairs(list) do
                 local key = type(value) == "table" and value[1] or value
                 if group == 3 then
-                    local mobs, objects = db.Item.npcDrops(key), db.Item.objectDrops(key)
-                    if mobs then for _, mob in ipairs(mobs) do Spawn(db.Npc, mob) end end
-                    if objects then for _, obj in ipairs(objects) do Spawn(db.Object, obj) end end
-                else
-                    Spawn(group == 1 and db.Npc or db.Object, key)
+                    for _, mob in ipairs(db.Item.npcDrops(key) or {}) do
+                        if Spawn(db.Npc, mob) then return end
+                    end
+                    for _, obj in ipairs(db.Item.objectDrops(key) or {}) do
+                        if Spawn(db.Object, obj) then return end
+                    end
+                elseif Spawn(group == 1 and db.Npc or db.Object, key) then
+                    return
                 end
             end
         end
@@ -118,8 +104,8 @@ function ns.Collect(map, useDB, add)
             local id = info.questID
             local done = Log.IsComplete(id)
             local x, y = Log.GetNextWaypointForMap(id, map)
-            add(id, x, y, done and "?" or "*", info.title)
-            if q then
+            local full = add(id, x, y, done and "?" or "*", info.title)
+            if q and not full then
                 if done then Locations(area, id, q.finishedBy(id), "?", add)
                 else Locations(area, id, q.objectives(id), "*", add) end
             end
@@ -133,9 +119,14 @@ function ns.Collect(map, useDB, add)
         end
     end
     if not q or ids or not starts[area] then return end
-    local race = db.Enum.raceMaskById[select(3, UnitRace("player"))]
-    local class = 2 ^ (select(3, UnitClass("player")) - 1)
+    local _, _, raceID = UnitRace("player")
+    local _, _, classID = UnitClass("player")
     local level = UnitLevel("player")
+    if issecretvalue(raceID) or issecretvalue(classID) or issecretvalue(level) then return end
+    if not raceID or not classID or not level or level < 1 then return end
+    local race = db.Enum.raceMaskById[raceID]
+    if not race then return end
+    local class = 2 ^ (classID - 1)
     for _, id in ipairs(starts[area]) do
         if Candidate(q, id, level, race, class) then
             Locations(area, id, q.startedBy(id), "~", add)

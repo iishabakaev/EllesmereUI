@@ -62,15 +62,40 @@ local function AtAuction()
     return C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer)
 end
 
+local function Begin(tab)
+    if not AtAuction() then
+        M.Status(EllesmereUI.L("Open the auction house first."))
+        return false
+    end
+    if M.running or M.checking or M.browsing or not AH.IsThrottledMessageSystemReady() then
+        M.Status(EllesmereUI.L("Auction house busy. Try again."))
+        return false
+    end
+    M.focus = tab
+    return true
+end
+
 function M.Search(text)
-    if not AtAuction() then return M.Status("Open the auction house to search.") end
-    if not AH.IsThrottledMessageSystemReady() then return M.Status("Auction house busy. Try again.") end
-    if text == "" then return M.Status("Enter an item name or use Full scan.") end
-    M.Status("Searching...")
+    if text == "" then return M.Status(EllesmereUI.L("Enter an item name or use Full scan.")) end
+    if not Begin("Search") then return end
+    M.browsing = {}
+    M.Status(EllesmereUI.L("Searching..."))
     AH.SendBrowseQuery({ searchString = text, sorts = {} })
 end
 
+-- Blizzard shares one browse stream. Read a single snapshot per requested search.
+function M.QueueBrowse()
+    local request = M.browsing
+    if not request or request.queued then return end
+    request.queued = true
+    C_Timer.After(0, function()
+        if M.browsing == request then M.Browse() end
+    end)
+end
+
 function M.Browse()
+    if not M.browsing then return end
+    M.browsing = nil
     if not AtAuction() then return end
     local offers, now = {}, time()
     for _, result in ipairs(AH.GetBrowseResults()) do
@@ -83,32 +108,32 @@ function M.Browse()
         end
     end
     UpdateList(offers)
-    M.results = offers
-    M.ShowTab("Search")
-    if not AH.HasFullBrowseResults() then M.Status("Partial results. Narrow the search for more.") end
+    M.results, M.partial = offers, not AH.HasFullBrowseResults()
+    if M.focus == "Search" then M.ShowTab("Search") end
 end
 
 function M.CheckListings()
-    if not AtAuction() then return M.Status("Open the auction house to check your listings.") end
-    if not AH.IsThrottledMessageSystemReady() then return M.Status("Auction house busy. Try again.") end
+    if not Begin("Listings") then return end
     M.checking = true
-    M.Status("Requesting your auctions...")
+    M.Status(EllesmereUI.L("Requesting your auctions..."))
     AH.QueryOwnedAuctions({})
 end
 
 function M.ReadListings()
     if not M.checking then return end
     M.checking = nil
+    if M.focus ~= "Listings" then return end
     local listings, now = {}, time()
     for _, auction in ipairs(AH.GetOwnedAuctions()) do
         local id, price = auction.itemKey.itemID, auction.buyoutAmount
         if auction.status ~= Enum.AuctionStatus.Sold and id > 0 and id ~= 82800
             and price and price > 0 and auction.quantity > 0 then
-            local quote = M.results and M.results[id]
+            local quote = (M.results and M.results[id]) or (M.scan and M.scan[id])
             local unit = math.ceil(price / auction.quantity)
             listings[#listings + 1] = {
                 id = id, name = C_Item.GetItemNameByID(id) or tostring(id), link = auction.itemLink,
                 price = unit, time = now, quantity = auction.quantity, quote = quote,
+                fromScan = quote and M.scan and quote == M.scan[id],
             }
         end
     end
@@ -167,15 +192,14 @@ local function Compare(winners, gear, db, metric, id, name, link, price, now)
 end
 
 function M.Scan()
-    if not AtAuction() then return M.Status("Open the auction house to scan.") end
-    if M.running then return M.Status("Scan already in progress.") end
+    if not Begin("Upgrades") then return end
     M.running = "waiting"
-    M.Status("Waiting for auction data. Blizzard limits repeat scans.")
+    M.Status(EllesmereUI.L("Waiting for auction data. Blizzard limits repeat scans."))
     AH.ReplicateItems()
 end
 
 function M.Cancel()
-    M.running, M.checking = nil, nil
+    M.running, M.checking, M.browsing, M.focus = nil, nil, nil, nil
 end
 
 function M.ReadScan()
@@ -209,14 +233,14 @@ function M.ReadScan()
             index = index + 1
         end
         if index < count then
-            M.Status(("Reading auctions  %d / %d"):format(index, count))
+            if M.focus == "Upgrades" then M.Status(EllesmereUI.Lf("Reading auctions  %d / %d", index, count)) end
             C_Timer.After(0, Batch)
         else
             M.running = nil
             if snapshot and settings.sharePrices then Publish(snapshot) end
             UpdateList(offers)
-            M.results, M.upgrades, M.metric = offers, winners, metric
-            M.ShowTab("Upgrades")
+            M.scan, M.results, M.upgrades, M.metric, M.partial = offers, offers, winners, metric, nil
+            if M.focus == "Upgrades" or M.focus == "Search" then M.ShowTab(M.focus) end
         end
     end
     M.running = offers

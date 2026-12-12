@@ -8,6 +8,7 @@
 ## OptionalDeps: QuestieDB
 ## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
 
+..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_Areas.lua
 QuestSources.lua
 Canvas.lua
 Atlas.lua

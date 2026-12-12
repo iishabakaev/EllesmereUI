@@ -1,0 +1,15 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: |cff0cd29fEllesmereUI|r Routes
+## Category: |cff0cd29fEllesmere|rUI
+## Group: EllesmereUI
+## Notes: Travel plans for map pins, quests, services and dungeon entrances. /euiroute
+## Dependencies: EllesmereUI
+## OptionalDeps: EllesmereUIForeverEssentials, QuestieDB
+## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
+
+..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_MapTravelData.lua
+..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_Areas.lua
+Services.lua
+Planner.lua
+Window.lua

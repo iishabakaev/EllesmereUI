@@ -4,6 +4,7 @@ if not ns.List then return end
 local EUI = EllesmereUI
 local window, tab, selected, left, right, search, tabs, collapse
 local count = 12
+local pending
 
 local function Fill(f, r, g, b, a)
     local bg = f:CreateTexture(nil, "BACKGROUND")
@@ -22,13 +23,18 @@ local function Text(f, size, width, x, y)
     return label
 end
 
-local function Button(parent, x, y, width, title, action)
+local function Button(parent, x, y, width, title, action, selectable)
     local f = CreateFrame("Button", nil, parent)
     f:SetPoint("TOPLEFT", x, -y)
     f:SetSize(width, 26)
+    if not selectable then
+        local _, _, label = EUI.MakeStyledButton(f, title, 12, EUI.WB_COLOURS, action, true)
+        f.label = label
+        return f
+    end
     f.bg = Fill(f, .15, .16, .18, .8)
     f.label = Text(f, 12, width - 16, 8, 1)
-    f.label:SetText(title)
+    f.label:SetText(EUI.L(title))
     f.label:SetJustifyH("CENTER")
     local glow = f:CreateTexture(nil, "HIGHLIGHT")
     glow:SetAllPoints()
@@ -63,7 +69,7 @@ local function Display(pane, offset)
             button:Hide()
         end
     end
-    pane.status:SetText(#rows == 0 and "No entries" or
+    pane.status:SetText(#rows == 0 and EllesmereUI.L("No entries") or
         ("%d - %d  /  %d"):format(offset + 1, math.min(offset + count, #rows), #rows))
 end
 
@@ -75,11 +81,12 @@ local empty = {
 }
 
 local function Refresh(reset)
-    local find = search:GetText():lower()
+    pending = nil
+    local find = strlower(search:GetText())
     local rows, current = {}, nil
     for _, row in ipairs(ns.List(tab)) do
         local text = row.search or (row.name .. " " .. (row.link or ""))
-        if find == "" or text:lower():find(find, 1, true) then
+        if find == "" or strlower(text):find(find, 1, true) then
             rows[#rows + 1] = row
             if row.key == selected then current = row end
         end
@@ -88,9 +95,18 @@ local function Refresh(reset)
     if not current or current.key ~= selected then reset = true end
     selected = current and current.key
     left.data = rows
-    right.data = current and ns.Details(tab, current) or { { text = empty[tab] } }
+    right.data = current and ns.Details(tab, current) or { { text = EUI.L(empty[tab]) } }
     Display(left, left.offset)
     Display(right, reset and 0 or right.offset)
+end
+
+local function RequestRefresh()
+    if pending or window.folded or not window:IsShown() then return end
+    local token = {}
+    pending = token
+    C_Timer.After(0, function()
+        if pending == token then Refresh() end
+    end)
 end
 
 local function Switch(name)
@@ -114,8 +130,18 @@ local function Enter(f)
     if row.link then
         GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(row.link)
+        if row.item and EUI.OpenMarketItem then
+            local price = EUI.MarketUnitPrice and EUI.MarketUnitPrice(row.link)
+            if price then
+                GameTooltip:AddLine(EllesmereUI.Lf("Last scan per item: %s", C_CurrencyInfo.GetCoinTextureString(price)))
+            end
+            GameTooltip:AddLine(EllesmereUI.L("Alt-click to look up this item in Market."), EUI.GetAccentColor())
+            GameTooltip:Show()
+        end
     elseif row.pin then
-        EUI.ShowWidgetTooltip(f, row.text .. "\nClick to print a map link.")
+        local tip = row.text .. "\n" .. EllesmereUI.L("Click to print a map link.")
+        if EUI.PlanTravelRoute then tip = tip .. "\n" .. EllesmereUI.L("Alt-click to plan a route.") end
+        EUI.ShowWidgetTooltip(f, tip)
     elseif f.label:IsTruncated() then
         EUI.ShowWidgetTooltip(f, f.label:GetText())
     end
@@ -138,14 +164,25 @@ local function Pane(x, width)
             selected = row.key
             Refresh(true)
         elseif row.pin then
-            ns.Pin(row.pin)
+            if EUI.PlanTravelRoute and IsAltKeyDown() then
+                local pin = row.pin
+                collapse(true)
+                EUI.PlanTravelRoute(pin.zone, pin.x / 100, pin.y / 100, pin.text)
+            else
+                ns.Pin(row.pin)
+            end
         elseif row.item then
+            if EUI.OpenMarketItem and IsAltKeyDown() then
+                collapse(true)
+                EUI.OpenMarketItem(row.item)
+                return
+            end
             ns.Toggle(row.item, row.link)
             Refresh()
         end
     end
     for i = 1, count do
-        local f = Button(pane, 0, (i - 1) * 28, width, "", Click)
+        local f = Button(pane, 0, (i - 1) * 28, width, "", Click, true)
         f.label:SetJustifyH("LEFT")
         f:SetScript("OnEnter", Enter)
         f:SetScript("OnLeave", Leave)
@@ -173,42 +210,37 @@ local function Build()
     window:RegisterForDrag("LeftButton")
     window:SetScript("OnDragStart", window.StartMoving)
     window:SetScript("OnDragStop", window.StopMovingOrSizing)
-    table.insert(UISpecialFrames, "EUIJournalWindow")
     Fill(window, .044, .049, .06, .98)
     local title = Text(window, 16, 330, 16, 10)
-    title:SetText("Dungeon Journal")
+    title:SetText(EllesmereUI.L("Dungeon Journal"))
     title:SetTextColor(EUI.GetAccentColor())
-    local sourceButton
+    local sourceButton, running
     if GetLibQuestieDB then
-        local running
-        local function Load(button)
-            if not window:IsShown() then
-                running = false
-                button.label:SetText("Resume QuestieDB")
-                return
-            end
-            local text, pending = ns.IndexSources()
-            button.label:SetText(text)
-            if pending then
-                C_Timer.After(0, function() Load(button) end)
+        local function Load(token)
+            if running ~= token then return end
+            local text, more = ns.IndexSources()
+            sourceButton.label:SetText(text)
+            if more then
+                C_Timer.After(0, function() Load(token) end)
             else
-                button:Disable()
-                Refresh()
+                running = nil
+                sourceButton:Disable()
+                if not window.folded and tab == "Dungeons" then Refresh() end
             end
         end
-        sourceButton = Button(window, 432, 9, 198, "Load QuestieDB", function(self)
+        sourceButton = Button(window, 432, 9, 198, "Load QuestieDB", function()
             if running then return end
-            running = true
-            Load(self)
+            running = {}
+            Load(running)
         end)
     end
     local close = Button(window, 698, 9, 30, "X", function() window:Hide() end)
     tabs = {}
     for i, name in ipairs({ "Dungeons", "Quests", "Rolls", "Wishlist" }) do
-        tabs[name] = Button(window, 16 + (i - 1) * 111, 46, 108, name, function() Switch(name) end)
+        tabs[name] = Button(window, 16 + (i - 1) * 111, 46, 108, name, function() Switch(name) end, true)
     end
     local searchLabel = Text(window, 12, 57, 471, 47)
-    searchLabel:SetText("Search")
+    searchLabel:SetText(EllesmereUI.L("Search"))
     search = CreateFrame("EditBox", nil, window)
     search:SetSize(200, 26)
     search:SetPoint("TOPRIGHT", -16, -46)
@@ -220,18 +252,22 @@ local function Build()
     search:SetScript("OnEscapePressed", search.ClearFocus)
     search:SetScript("OnEnterPressed", search.ClearFocus)
     search:SetScript("OnTextChanged", function(_, user)
-        if user then left.offset = 0; Refresh(true) end
+        if user then
+            selected, left.offset = nil, 0
+            Refresh(true)
+        end
     end)
     left, right = Pane(16, 268), Pane(296, 432)
     local hint = Text(window, 11, 718, 16, 458)
     hint:SetTextColor(.71, .76, .79)
-    hint:SetText("Click a reward or drop on the right to toggle its star.   |   Keep open to record kills and rolls.")
+    hint:SetText(EllesmereUI.L("Click a reward or drop on the right to toggle its star.   |   Keep open to record kills and rolls."))
     local controls = { left, right, searchLabel, search, hint, sourceButton }
     for _, button in pairs(tabs) do controls[#controls + 1] = button end
     local fold = Button(window, 638, 9, 56, "Fold", function() collapse(not window.folded) end)
     collapse = function(folded)
         if window.folded == folded then return end
         window.folded = folded
+        pending = nil
         search:ClearFocus()
         local width = folded and 290 or 744
         window:SetSize(width, folded and 44 or 490)
@@ -240,25 +276,33 @@ local function Build()
         fold:SetPoint("TOPLEFT", width - 106, -9)
         close:ClearAllPoints()
         close:SetPoint("TOPLEFT", width - 46, -9)
-        fold.label:SetText(folded and "Open" or "Fold")
-        title:SetText(folded and "Journal tracking" or "Dungeon Journal")
+        fold.label:SetText(folded and EllesmereUI.L("Open") or EllesmereUI.L("Fold"))
+        title:SetText(folded and EllesmereUI.L("Journal tracking") or EllesmereUI.L("Dungeon Journal"))
         if not folded and tab then Refresh() end
     end
     window:SetScript("OnHide", function(self)
         self:UnregisterAllEvents()
+        pending = nil
+        if running then
+            running = nil
+            sourceButton.label:SetText(EllesmereUI.L("Resume QuestieDB"))
+        end
         search:ClearFocus()
+        search:SetText("")
     end)
     window:SetScript("OnEvent", function(_, event, ...)
         if event == "BOSS_KILL" then
             ns.Kill(...)
+            if tab ~= "Dungeons" then return end
         elseif event == "QUEST_LOG_UPDATE" then
-            if tab ~= "Quests" then return end
+            if tab ~= "Quests" and not (tab == "Dungeons" and ns.HasQuestStarts(selected)) then return end
         else
             ns.Sync(...)
             if tab == "Quests" then return end
         end
-        if not window.folded then Refresh() end
+        RequestRefresh()
     end)
+    EUI.RegisterEscapeClose(window)
 end
 
 local function Open(name, want)
@@ -269,6 +313,7 @@ local function Open(name, want)
         ns.Toggle(want, link)
     end
     if not window:IsShown() then
+        window:SetScale(math.min(1, UIParent:GetWidth() / 764, UIParent:GetHeight() / 510))
         window:RegisterEvent("BOSS_KILL")
         window:RegisterEvent("QUEST_LOG_UPDATE")
         if C_LootHistory then
@@ -280,6 +325,15 @@ local function Open(name, want)
     end
     if window.folded then collapse(false) end
     Switch(name)
+end
+
+function EUI.OpenDungeonJournal()
+    if window and window:IsShown() then
+        if window.folded then collapse(false) end
+        window:Raise()
+        return
+    end
+    Open("Dungeons")
 end
 
 SLASH_EUIJOURNAL1 = "/euijournal"

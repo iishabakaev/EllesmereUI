@@ -26,24 +26,25 @@ local function Draw()
     page = math.max(1, math.min(page, pages))
     pageNumber:SetText(page .. " / " .. pages)
     local list = M.Shopping()
+    local marker = E.HexColor(E.GetAccentColor()) .. "+ |r"
     for i, row in ipairs(rows) do
         local offer = items[(page - 1) * perPage + i]
         row.offer = offer
         row:SetShown(offer ~= nil)
         if offer then
-            row.name:SetText((list[offer.id] and "|cff0cd29f+ |r" or "") .. offer.name)
+            row.name:SetText((list[offer.id] and marker or "") .. offer.name)
             row.price:SetText(Money(offer.price))
             local note = ""
             if offer.quantity then
                 if not offer.quote then
-                    note = "No quote"
+                    note = EllesmereUI.L("No quote")
                 elseif offer.price > offer.quote.price then
-                    note = "|cffff9060Above low|r"
+                    note = "|cffff9060" .. EllesmereUI.L("Above low") .. "|r"
                 else
-                    note = "At/below low"
+                    note = EllesmereUI.L("At/below low")
                 end
             elseif offer.gain then
-                note = slotNames[offer.slot] .. "  +" .. offer.gain
+                note = E.L(slotNames[offer.slot]) .. "  +" .. offer.gain
             elseif offer.previous and offer.previous ~= offer.price then
                 note = ("%+.1f%%"):format(100 * (offer.price / offer.previous - 1))
             end
@@ -52,28 +53,32 @@ local function Draw()
     end
 end
 
-function M.ShowTab(key, listings)
+function M.ShowTab(key, listings, preview)
     current, page = key, 1
+    M.focus = key
     local source = listings
     if key == "Shopping" then source = M.Shopping()
     elseif key == "Upgrades" then source = M.upgrades
-    elseif key == "Search" then source = M.results end
+    elseif key == "Search" and not preview then source = M.results end
     wipe(items)
     for _, offer in pairs(source or {}) do items[#items + 1] = offer end
     table.sort(items, function(a, b)
         if a.price == b.price then return a.id < b.id end
         return a.price < b.price
     end)
-    for tab, label in pairs(tabs) do label:SetText((tab == current and "|cff0cd29f" or "") .. tab .. "|r") end
+    local accent = E.HexColor(E.GetAccentColor())
+    for tab, label in pairs(tabs) do label:SetText(tab == current and accent .. E.L(tab) .. "|r" or E.L(tab)) end
     if key == "Upgrades" then
-        M.Status(M.metric and (#items .. " upgrades by " .. metrics[M.metric] .. ". Rescan after equipment or filter changes.")
-            or "Full scan checks usable gear against your equipped items.")
+        M.Status(M.metric and EllesmereUI.Lf("%d upgrades by %s. Rescan after gear or filter changes.", #items, E.L(metrics[M.metric]))
+            or EllesmereUI.L("Full scan checks usable gear against your equipped items."))
     elseif key == "Shopping" then
-        M.Status("Last seen unit prices. Change since previous quote. Hover for date.")
+        M.Status(EllesmereUI.L("Last seen unit prices. Change since previous quote. Hover for date."))
     elseif key == "Listings" then
-        M.Status("Your buyouts per unit vs. last search or scan. All variants combined.")
+        M.Status(EllesmereUI.L("Your unit buyouts vs. search or scan. All variants combined."))
+    elseif M.partial then
+        M.Status(EllesmereUI.L("Partial results. Narrow the search for more."))
     else
-        M.Status(#items .. " items by unit price. Search by name at the auction house.")
+        M.Status(EllesmereUI.Lf("%d items by unit price. Search by name at the auction house.", #items))
     end
     Draw()
 end
@@ -101,10 +106,13 @@ local function Hover(row)
     local offer = row.offer
     GameTooltip:SetOwner(row, "ANCHOR_LEFT")
     if offer.link then GameTooltip:SetHyperlink(offer.link) else GameTooltip:SetItemByID(offer.id) end
-    GameTooltip:AddLine("Market  " .. Money(offer.price) .. "  " .. date("%d %b %H:%M", offer.time), E.GetAccentColor())
-    if offer.previous then GameTooltip:AddLine("Previous  " .. Money(offer.previous)) end
-    if offer.quantity then GameTooltip:AddLine("Quantity  " .. offer.quantity) end
-    if offer.quote then GameTooltip:AddLine("Market low  " .. Money(offer.quote.price) .. "  " .. date("%d %b %H:%M", offer.quote.time)) end
+    GameTooltip:AddLine(EllesmereUI.L("Market") .. "  " .. Money(offer.price) .. "  " .. date("%d %b %H:%M", offer.time), E.GetAccentColor())
+    if offer.previous then GameTooltip:AddLine(EllesmereUI.L("Previous") .. "  " .. Money(offer.previous)) end
+    if offer.quantity then GameTooltip:AddLine(EllesmereUI.L("Quantity") .. "  " .. offer.quantity) end
+    if offer.quote then
+        local source = offer.fromScan and EllesmereUI.L("Full scan low") or EllesmereUI.L("Search low")
+        GameTooltip:AddLine(source .. "  " .. Money(offer.quote.price) .. "  " .. date("%d %b %H:%M", offer.quote.time))
+    end
     GameTooltip:Show()
 end
 
@@ -119,18 +127,40 @@ local function SelectItem(row, button)
     end
 end
 
-local function Event(_, event)
-    if event == "REPLICATE_ITEM_LIST_UPDATE" then
+local requested
+local function FillItem(id)
+    local name = C_Item.GetItemNameByID(id)
+    if not name then return false end
+    search:SetText(name)
+    M.Status(EllesmereUI.L("Press Find at an auctioneer to check current prices."))
+    return true
+end
+
+local function ClearRequest()
+    if not requested then return end
+    requested = nil
+    panel:UnregisterEvent("ITEM_DATA_LOAD_RESULT")
+end
+
+local function Event(_, event, id, loaded)
+    if event == "ITEM_DATA_LOAD_RESULT" then
+        if not requested or requested ~= id then return end
+        ClearRequest()
+        if not loaded or not FillItem(id) then M.Status(EllesmereUI.L("Item name unavailable.")) end
+    elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
         M.ReadScan()
     elseif event == "OWNED_AUCTIONS_UPDATED" then
         M.ReadListings()
     elseif event == "AUCTION_HOUSE_CLOSED" or event == "AUCTION_HOUSE_SHOW_ERROR" then
+        if event == "AUCTION_HOUSE_SHOW_ERROR" and not (M.checking or M.running or M.browsing) then return end
         M.Cancel()
-        M.Status(event == "AUCTION_HOUSE_CLOSED" and "Auction house closed. Showing last seen prices." or "Auction house error. Try again.")
+        M.Status(event == "AUCTION_HOUSE_CLOSED" and EllesmereUI.L("Auction house closed. Showing last seen prices.") or EllesmereUI.L("Auction house error. Try again."))
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
-        M.Status("Search failed. Try again.")
+        if not M.browsing then return end
+        M.Cancel()
+        M.Status(EllesmereUI.L("Search failed. Try again."))
     else
-        M.Browse()
+        M.QueueBrowse()
     end
 end
 
@@ -146,12 +176,14 @@ local function Build()
     panel:RegisterForDrag("LeftButton")
     panel:SetScript("OnDragStart", panel.StartMoving)
     panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
-    E.RegisterEscapeClose(panel)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0.045, 0.055, 0.067, 0.98)
     E.PP.CreateBorder(panel, 0.25, 0.28, 0.3, 1)
-    Label(panel, 14, 14, 255, "Market", 16):SetTextColor(E.GetAccentColor())
+    Label(panel, 14, 14, 155, EllesmereUI.L("Market"), 16):SetTextColor(E.GetAccentColor())
+    if E.OpenNearbyService and GetLibQuestieDB then
+        Button(175, 10, 142, "Find auctioneer", function() E.OpenNearbyService("AUCTIONEER") end)
+    end
     Button(325, 10, 78, "Settings", function() E.OpenPlugin(addon) end)
     Button(410, 10, 30, "X", function() panel:Hide() end)
 
@@ -164,15 +196,21 @@ local function Build()
     search:SetMaxLetters(80)
     E.PP.CreateBorder(search, 0.23, 0.26, 0.3, 1)
     local function Submit()
+        ClearRequest()
         search:ClearFocus()
         M.Search(strtrim(search:GetText()))
     end
     search:SetScript("OnEnterPressed", Submit)
     search:SetScript("OnEscapePressed", search.ClearFocus)
+    search:SetScript("OnTextChanged", ClearRequest)
     Button(252, 46, 90, "Find", Submit)
-    Button(350, 46, 90, "Full scan", M.Scan)
+    Button(350, 46, 90, "Full scan", function()
+        ClearRequest()
+        M.Scan()
+    end)
     for i, key in ipairs({ "Search", "Shopping", "Upgrades", "Listings" }) do
         tabs[key] = Button(14 + (i - 1) * 108, 82, 102, key, function()
+            ClearRequest()
             if key == "Listings" then M.CheckListings() else M.ShowTab(key) end
         end)
     end
@@ -195,24 +233,30 @@ local function Build()
         row.price:SetTextColor(1, 0.84, 0.49)
         rows[i] = row
     end
-    Label(panel, 14, 417, 270, "Click to search. Right-click to toggle shopping.", 11)
+    Label(panel, 14, 417, 270, EllesmereUI.L("Click to search. Right-click to toggle shopping."), 11)
     Button(295, 411, 32, "<", function() page = page - 1; Draw() end)
     pageNumber = Label(panel, 328, 417, 78, "", 11)
     pageNumber:SetJustifyH("CENTER")
     Button(408, 411, 32, ">", function() page = page + 1; Draw() end)
     panel:SetScript("OnEvent", Event)
     panel:SetScript("OnHide", function(self)
+        requested = nil
         self:UnregisterAllEvents()
         M.Cancel()
+        search:ClearFocus()
+        search:SetText("")
+        M.scan, M.partial = nil, nil
         M.results, M.upgrades, M.metric = nil, nil, nil
         wipe(items)
         for _, row in ipairs(rows) do row.offer = nil end
     end)
+    E.RegisterEscapeClose(panel)
 end
 
 local function Open()
     if not panel then Build() end
-    if panel:IsShown() then return end
+    if panel:IsShown() then panel:Raise(); return end
+    panel:SetScale(math.min(1, UIParent:GetWidth() / 474, UIParent:GetHeight() / 474))
     panel:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
     panel:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
     panel:RegisterEvent("AUCTION_HOUSE_BROWSE_FAILURE")
@@ -222,6 +266,22 @@ local function Open()
     panel:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
     panel:Show()
     M.ShowTab(next(M.Shopping()) and "Shopping" or "Search")
+end
+
+E.OpenMarket = Open
+function E.OpenMarketItem(id)
+    if issecretvalue(id) or type(id) ~= "number" or id <= 0 or id > 2147483647 or id % 1 ~= 0 then return end
+    Open()
+    ClearRequest()
+    search:ClearFocus()
+    M.ShowTab("Search", nil, true)
+    M.focus = nil
+    if FillItem(id) then return end
+    search:SetText("")
+    requested = id
+    panel:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+    M.Status(EllesmereUI.L("Loading item name..."))
+    C_Item.RequestLoadItemDataByID(id)
 end
 
 SLASH_ELLESMEREUIMARKET1 = "/euimarket"

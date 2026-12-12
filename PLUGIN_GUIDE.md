@@ -1,6 +1,6 @@
 # EllesmereUI plugin guide
 
-These four optional addons cover seven reference addons. The choices below favor features that work together and reuse existing EllesmereUI controls. They are recommendations by task, not a ranking by downloads.
+These six optional addons cover nine reference addons. The choices below favor features that work together and reuse existing EllesmereUI controls. They are recommendations by task, not a ranking by downloads.
 
 | Task | Recommended reference | EllesmereUI equivalent |
 | --- | --- | --- |
@@ -8,11 +8,13 @@ These four optional addons cover seven reference addons. The choices below favor
 | Explore and find quests | [OpenMap](https://www.curseforge.com/wow/addons/openmap) for navigation, [Questie](https://www.curseforge.com/wow/addons/questie) for locations | Atlas puts the quest list beside the map. Quest Tracker handles tracking. |
 | Plan dungeon runs | [DungeonJournal](https://www.curseforge.com/wow/addons/dungeonjournal) for quests and bosses, [Dicebound](https://www.curseforge.com/wow/addons/dicebound) for wishlists and rolls | Dungeon Journal shares one list of bosses and loot. Group Finder and Quality of Life handle live groups and rolls. |
 | Budget for skills | [What's Training?](https://www.curseforge.com/wow/addons/whats-training) for upcoming spells and recipes | Training remembers trainers separately for each character. |
+| Get to a destination | [Shortest Path Forever](https://www.curseforge.com/wow/addons/shortest-path-forever) for pin guidance and nearby services, [Forever Travel Guide](https://www.curseforge.com/wow/addons/forever-travel-guide) for multi-leg timing | Routes plans journeys independently. Atlas and Dungeon Journal can send locations to it. |
+| Set up a character | ForeverStarter for starter controls and class presets | Starter combines talent plans, free-key shortcuts, profession actions and a reversible dock. |
 
 ## Install
 
-1. Use a package built from this checkout. The release packager places each plugin beside `EllesmereUI` under `Interface/AddOns`. When testing from source, use a working EllesmereUI install with libraries and the matching core and options files. Copy each desired plugin directory beside the core. Keep the Forever Essentials folder installed for Journal entrance data.
-2. Enable EllesmereUI, EllesmereUIOptions and the desired plugins in the game's AddOns list. Restart the client after installing new folders. Atlas and Market target retail and WoW Forever. Journal and Training target Forever only.
+1. Use a package built from this checkout. The release packager places each plugin beside `EllesmereUI` under `Interface/AddOns`. When testing from source, use a working EllesmereUI install with libraries and the matching core and options files. Copy each desired plugin directory beside the core. Keep the Forever Essentials folder installed for shared area mappings, entrances and travel data. Enable Forever Essentials for flight estimates.
+2. Enable EllesmereUI, EllesmereUIOptions and the desired plugins in the game's AddOns list. Restart the client after installing new folders. Atlas and Market target retail and WoW Forever. Routes, Journal, Starter and Training target Forever only.
 3. For extra Forever locations and drops, optionally install [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) with [API contract 6](https://github.com/Questie/QuestieDB/blob/master/docs/api.md). Enable it before login. Neither Questie nor a separate map addon is required.
 4. Type `/eui`. Each plugin adds a sidebar section. Search settings by their exact English names below. Existing settings require their corresponding EllesmereUI modules. Accept a reload prompt when offered.
 
@@ -20,10 +22,10 @@ These four optional addons cover seven reference addons. The choices below favor
 
 Open **Market > Auction House > Shopping**. Set **Max gold per item** (zero means unlimited), **Upgrade metric**, **Minimum gain**, and **Best per slot**. Choose **Gold per point** to compare cost for each extra point of the selected stat.
 
-1. Visit an auctioneer and type `/euimarket`. Enter a name and press **Find**. Narrow the name if results are partial.
+1. Visit an auctioneer and type `/euimarket`. Enter a name and press **Find**. Wait for the current request to finish. Narrow the name if results are partial. Switching tabs while waiting keeps the new tab open.
 2. Right-click a result to save or remove it. **Shopping** keeps the last price and previous different price. Hover for details. Click a row to search again. Lists use realm on retail and ruleset plus faction on Forever.
 3. Press **Full scan** for **Upgrades**. The scan considers usable buyouts and compares one metric against equipped gear. Review the item tooltip before buying. Rescan after changing gear or filters. Blizzard limits repeat scans.
-4. Click **Listings** to compare your active buyouts with the lowest prices seen in the last results. Prices combine variants by item ID. Confirm the actual variant and price in the auction house. Buy, sell and cancel there. Search for **Auction House** in Blizzard Skins+ to style those views.
+4. Click **Listings** to compare your active buyouts with the latest search. Items missing from that search use the last full scan. Hover for the quote source and time. Prices combine variants by item ID. Confirm the actual variant and price in the auction house. Buy, sell and cancel there. Search for **Auction House** in Blizzard Skins+ to style those views.
 
 On Forever, enable **Share full scan prices** before scanning. Under **Forever Essentials > Loot**, enable **Enable Loot Feed** and either **Show Item Price** or **Gold per Hour Tracker**. Turn on **Use Auction Prices** and choose **Market** in its cog. The same source is available under **General > Enable Junk Items Window > Use Auction Prices**. Missing quotes fall back to vendor prices. Shared prices last until logout, reload or disabling sharing. Closing Market cancels pending scans and clears detailed results.
 
@@ -33,7 +35,7 @@ Market does not simulate specs, calculate crafting profits, automate trades or m
 
 Type `/euiatlas` or use **Atlas > Quest Map > Explore > Open**. **My zone** returns to the player. Right-click the map or choose **Parent** to zoom out to the surrounding region. Click a zone to enter it. Scroll to zoom, drag to pan and press **Reset** to fit the current map.
 
-- Search by title or exact quest ID. Scroll the list. Click a row to focus its pins and click again to restore the other quests. Hover for objectives. The map shows up to 100 quest pins, with up to 20 locations per quest.
+- Search by title or exact quest ID. Click **All quests** to show only active quests. Click **Active only** to restore offers and possible starts. Scroll the list. Click a row to focus its pins and click again to restore the other quests. Hover for objectives. The map shows up to 100 quest pins, with up to 20 locations per quest. When the pin limit appears, search or focus a quest to see its locations.
 - `*` marks objectives, `?` turn-ins, `!` client offers and `@` your position when available. Position updates when movement stops. Click a quest pin or Shift-click the map to set a waypoint outside combat.
 - On Forever, click **QuestieDB off** to start indexing. The button changes to **QuestieDB on** when ready. `~` marks possible starts. Level, class, race and basic prerequisites narrow suggestions. Reputation, professions, seasonal rules and other conditions can still block a quest. The index uses zone assignments and samples spawn sites. Some sources and completed objectives can remain visible.
 
@@ -64,7 +66,78 @@ The journal has no cross-player sync, external group channel or player ratings.
 
 1. Type `/euitrain options` or open **Training > Planner**. Enable **Remember trainer visits**. Optionally enable **Level-up reminder** for saved general skills.
 2. Visit each class, weapon, profession or pet trainer with all service filters checked. Open `/euitrain`. **Here** shows the current trainer. Other tabs combine saved visits. Search by skill, trainer, zone or requirement.
-3. Review prices and next-level totals. **Check now** means you reached the recorded level. Verify other requirements at the trainer. Right-click to skip or restore a skill. Ctrl-right-click affects all recorded ranks. Pet training points are separate.
+3. Review prices and next-level totals. **Check now** lists skills whose recorded level you reached. Its estimated cost stays separate from the confirmed available total. Verify other requirements at the trainer. Right-click to skip or restore a skill. Ctrl-right-click affects all recorded ranks. Pet training points are separate.
 4. Open a profession and click **Recipes** to refresh the client-provided recipe list and sources. Revisit trainers to refresh prices. There is no preloaded trainer catalog.
 
 **Quality of Life > UI > Train All Button** buys eligible services at supported trainers. It can buy skills skipped in the planner. **Forever Essentials > General > Auto Uprank Spells on Bars** updates action bars after training. Search Blizzard Skins+ for **Trainer** to style the trainer window.
+
+## Routes on Forever
+
+Enable **EllesmereUI Routes** in the AddOns list. Open **Routes > Route Planner > Travel > Open planner** or type `/euiroute`. The plugin works without Atlas and Dungeon Journal. Type the command again or press Escape to close.
+
+1. Choose a destination on the left. Search by zone, entrance or flight point. A zone center is an approximate destination. Undiscovered flight points are places to visit, not connections the planner assumes you know.
+2. Read the steps on the right. Each shows where to depart and how long walking there plus the crossing or flight may take. Click a step outside combat to replace the current map pin with its departure point. Click the last row to pin the destination. Planning alone leaves the pin unchanged.
+3. Travel manually. The open window recalculates when you change zones or stop moving. **Replan** refreshes your position. **Flights on** toggles flight suggestions. **No flight data** means you need to enable Forever Essentials and reload. The final destination stays in the planner while you track intermediate points.
+4. Type `/euiroute nearby` or click **Nearby** to index friendly service NPCs using optional QuestieDB. Search by name or role, such as vendor, repair, trainer, banker or innkeeper. Results cover the current zone, sorted by straight-line distance. Phasing and reputation can affect access. **All places** restores the regular list.
+
+| Destination | How to select it |
+| --- | --- |
+| World map pin | Place a pin and run `/euiroute pin`. A continent pin needs a recognizable zone underneath. |
+| Atlas or Dungeon Journal | Alt-click an Atlas quest pin or a Journal entrance. Journal folds and keeps recording. |
+| Tracked quest | Select a quest to track and use `/euiroute quest`. This uses the client's next available position. |
+| Corpse | Use `/euiroute corpse` when the game reports the corpse on your current map. Ghost routes use roads and walking. |
+| Coordinates | `/euiroute 1436 42.5 71.7` plans a trip to the Deadmines entrance in Westfall. Values are map ID and two percentages. |
+| Hearthstone shortcut | Stand at your bound inn and enter `/euiroute home`. The planner saves your position for this character. It considers the shortcut when your Hearthstone is available and the bind name matches. Use the item yourself. After rebinding, record the new inn or run `/euiroute forget`. |
+
+### Existing navigation controls
+
+In **Quality of Life**, enable **Waypoint Arrow** for bearing and distance. Its cog adjusts size and **Highlight When On Course**. Enable **Enable /way Command** for coordinate links. Its cog includes **Hand-Placed Pin Arrival**. **Enable /euipaste Command** accepts a list of /way lines.
+
+Under **Forever Essentials > General**, enable **Show Waypoints in the World** for the in-world marker. **Show Map Markers** opens a cog for exits, flight points, dungeons and transport. Under **Travel**, turn on **Enable Flight Timer** for the in-flight display. The flight map also shows estimates on hover.
+
+### Reading estimated times
+
+Routes compares walking between known exits, directed boats, zeppelins, the tram, skycutters and discovered flights. It uses straight lines inside a zone. Cliffs, water, locked paths and hostile areas can require detours. Transport times use fixed estimates, without live departure schedules. A route can be unavailable for an instance or an unmapped area. The planner does not model class teleports, unverified portal landings, lifts, guide-addon steps or terrain-aware walking.
+
+## Shortcuts between plugins on Forever
+
+- Alt-click an Atlas quest row to route to its first mapped location. Alt-click an individual pin to choose a different location. In Dungeon Journal, Alt-click an entrance or a mapped quest giver. These shortcuts require Routes.
+- With Routes enabled, revisit a trainer. Alt-left-click a saved skill in Training to plan a return trip. The destination is where you stood during the visit. For a new location, use **Find trainer** in Training or **Find auctioneer** in Market with Routes and QuestieDB. Check that the NPC offers the service you need before setting out.
+- With Market enabled, hover over a right-hand loot row in Dungeon Journal to see a saved price when available. Alt-click it to open a Market search. At the auction house, press **Find** for current listings. Ordinary clicks still toggle the wishlist.
+
+## Starter on Forever
+
+Enable **EllesmereUI Starter** and type `/euistarter` on the character you want to configure. Disable the original ForeverStarter if you previously used it to set bindings. Disabling it leaves any permanent changes it already made in place.
+
+### Talent plans
+
+Each specialization has one suggested level 10–60 progression. Choose by role and adjust for your group, equipment and play style. These are curated starting points without simulation or a claim of optimal damage. Talent points are spent manually. In `/eui`, open **Forever Essentials > General > Classic Windows** and enable **Classic Talents** or **Classic Spellbook** to use the classic layouts.
+
+The splits below follow the class's three talent trees in order. The plans use [Forever build 1.60.1.71346 talent data](https://wago.tools/db2/TraitNode?build=1.60.1.71346). Check the in-game trees after balance patches.
+
+| Class | First tree | Second tree | Third tree |
+| --- | --- | --- | --- |
+| Druid | Balance (Ranged DPS) 33/0/18 | Feral (Melee DPS) 0/35/16 | Restoration (Healer) 15/0/36 |
+| Hunter | Beast Mastery (Pet DPS) 31/20/0 | Marksmanship (Ranged DPS) 17/34/0 | Survival (Melee DPS) 17/3/31 |
+| Mage | Arcane (Ranged DPS) 34/0/17 | Fire (Ranged DPS) 16/35/0 | Frost (Ranged DPS) 16/0/35 |
+| Paladin | Holy (Healer) 31/20/0 | Protection (Tank) 14/32/5 | Retribution (Melee DPS) 15/1/35 |
+| Priest | Discipline (Healer) 34/17/0 | Holy (Healer) 16/35/0 | Shadow (Ranged DPS) 17/0/34 |
+| Rogue | Assassination (Melee DPS) 31/20/0 | Combat (Melee DPS) 19/32/0 | Subtlety (PvP) 19/0/32 |
+| Shaman | Elemental (Ranged DPS) 31/0/20 | Enhancement (Melee DPS) 20/31/0 | Restoration (Healer) 5/8/38 |
+| Warlock | Affliction (Ranged DPS) 36/0/15 | Demonology (Pet DPS) 12/34/5 | Destruction (Ranged DPS) 12/5/34 |
+| Warrior | Arms (Melee DPS) 31/20/0 | Fury (Melee DPS) 19/32/0 | Protection (Tank) 10/5/36 |
+
+### Set up your buttons
+
+1. Choose a specialization and **Solo**, **Party**, **Dungeon**, **Raid** or **PvP**. This changes which actions get the first shortcuts. Use **Talents** or `/euistarter build` for the leveling order. Switch tabs and search to preview available actions.
+2. Click the layout name to cycle **Chords**, **Classic** and **Gamepad**. Chords uses combinations of two modifiers. Classic starts with unmodified keys, then Shift and Alt. Gamepad uses face buttons and the D-pad. Set up Shift, Ctrl and Alt modifiers in the game's controller settings first.
+3. Check **Controls** for existing bindings. A busy shortcut keeps its current assignment. You can still click the corresponding dock button. **Activate** and confirm to show your character's dock. Drag its header out of combat to move it.
+4. Use **Utility** for Follow target, Sit / stand, Assist, Focus, Stop casting, Dismount and targeting. Learned focus interrupts and control spells appear as click-only buttons. Cooldown swipes update on the dock. Party and Dungeon add party targets. Dungeon and Raid include markers. PvP adds focus targeting and nearest enemy player. Hunter and Warlock get pet commands. Put individual pet abilities on the pet bar first.
+5. Check **Supplies** for supported potions, food, drinks and your Hearthstone. **Professions** covers Alchemy, Blacksmithing, Enchanting, Engineering, Leatherworking, Tailoring, Herbalism, Mining, Skinning, Cooking, First Aid and Fishing. Passive skills are listed for reference. Actions require a learned spell or usable item.
+6. **Plugins** opens available companions. Nearby services require Routes and QuestieDB. **Restore previous** or `/euistarter undo` recalls the previous Starter layout. **Stop dock** or `/euistarter stop` releases Starter shortcuts. Changes to the secure buttons wait until combat ends.
+
+Starter saves the selected layout per character. It leaves permanent keybindings, action bars, macros, game settings and talent choices untouched. It cannot restore edits made by the original addon.
+
+### Existing action menus and controls
+
+For mounts or a custom set of frequently used actions, enable **EllesmereUI Quickdraw** in AddOns. In `/eui`, enable **Quickdraw**, then choose **Add Action Menu > Empty Action Menu**. Use **Add Action** to pick a mount from **Mounts** or add a usable item. Set **Action Menu Keybind** to an unused key. Hold the key, point or scroll to the desired action and release it. For ping and interact, check Starter's **Controls** tab and change assignments in the game's **Options > Keybindings**.

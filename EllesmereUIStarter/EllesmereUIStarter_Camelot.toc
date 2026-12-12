@@ -1,0 +1,15 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: |cff0cd29fEllesmereUI|r Starter
+## Category: |cff0cd29fEllesmere|rUI
+## Group: EllesmereUI
+## Notes: Preview a build and activate a reversible action dock. /euistarter
+## Dependencies: EllesmereUI
+## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
+
+Builds.lua
+ClassActions.lua
+Professions.lua
+Actions.lua
+Dock.lua
+Starter.lua

@@ -159,10 +159,14 @@ local function Rewards(rows, id, label, count, get)
 end
 
 local votes = { [0] = "Need", "Off spec", "Transmog", "Greed", "Pending", "Pass" }
+local function Result(entry)
+    return entry.result == "All passed" and EllesmereUI.L("All passed") or entry.result
+end
+
 function ns.Details(tab, entry)
     local rows = {}
-    local function Line(text, accent)
-        rows[#rows + 1] = { text = text, accent = accent }
+    local function Line(text, accent, pin)
+        rows[#rows + 1] = { text = text, accent = accent, pin = pin }
     end
     if tab == "Dungeons" then
         for _, pin in ipairs(entry.pins or {}) do
@@ -172,7 +176,7 @@ function ns.Details(tab, entry)
         for _, boss in ipairs(entry.bosses) do
             if state.kills[boss[1]] then cleared = cleared + 1 end
         end
-        Line(("Recorded kills    %d / %d"):format(cleared, #entry.bosses), true)
+        Line(EllesmereUI.Lf("Recorded kills    %d / %d", cleared, #entry.bosses), true)
         for _, boss in ipairs(entry.bosses) do
             local name = state.kills[boss[1]]
             Line((name and "[x]   " or "[ ]   ") .. (name or boss[2]))
@@ -180,7 +184,7 @@ function ns.Details(tab, entry)
             for _, d in ipairs(state.loot) do
                 local id = ItemID(d.link)
                 if d.name == (name or boss[2]) and not seen[id] then
-                    Item(rows, d.link, "    Seen    ")
+                    Item(rows, d.link, "    " .. EllesmereUI.L("Seen") .. "    ")
                     seen[id] = true
                 end
             end
@@ -191,18 +195,18 @@ function ns.Details(tab, entry)
         ns.QuestStarts(entry.key, Line)
     elseif tab == "Quests" then
         local id = entry.key
-        Line((entry.header or "Quest") .. (C_QuestLog.IsComplete(id) and "   [Complete]" or ""), true)
+        Line((entry.header or EllesmereUI.L("Quest")) .. (C_QuestLog.IsComplete(id) and "   " .. EllesmereUI.L("[Complete]") or ""), true)
         for _, o in ipairs(C_QuestLog.GetQuestObjectives(id) or {}) do
             Line((o.finished and "[x]   " or "[ ]   ") .. (o.text or ""))
         end
-        Rewards(rows, id, "Reward    ", GetNumQuestLogRewards, GetQuestLogRewardInfo)
-        Rewards(rows, id, "Choose    ", GetNumQuestLogChoices, GetQuestLogChoiceInfo)
+        Rewards(rows, id, EllesmereUI.L("Reward") .. "    ", GetNumQuestLogRewards, GetQuestLogRewardInfo)
+        Rewards(rows, id, EllesmereUI.L("Choose") .. "    ", GetNumQuestLogChoices, GetQuestLogChoiceInfo)
     elseif tab == "Rolls" then
         Item(rows, entry.link)
         Line(entry.name, true)
-        Line(entry.result and ("Result    " .. entry.result) or "No result recorded")
+        Line(entry.result and (EllesmereUI.L("Result") .. "    " .. Result(entry)) or EllesmereUI.L("No result recorded"))
         for _, v in ipairs(entry.votes) do
-            Line(("%s    %s    %s"):format(v[1], votes[v[2]] or "-", v[3] or ""), v[4])
+            Line(("%s    %s    %s"):format(v[1], EUI.L(votes[v[2]] or "-"), v[3] or ""), v[4])
         end
     else
         Item(rows, entry.link)
@@ -211,10 +215,10 @@ function ns.Details(tab, entry)
             if ItemID(d.link) == entry.key then
                 seen = seen + 1
                 if d.won then won = won + 1 end
-                Line(d.name .. "    " .. (d.result or "-"))
+                Line(d.name .. "    " .. (Result(d) or "-"))
             end
         end
-        Line(("Seen %d    Won %d    (last 60 drops)"):format(seen, won), true)
+        Line(EllesmereUI.Lf("Seen %d    Won %d    (last 60 drops)", seen, won), true)
     end
     return rows
 end

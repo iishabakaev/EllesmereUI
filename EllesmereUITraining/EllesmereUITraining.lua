@@ -28,12 +28,31 @@ local function TrainerSpell(index, name)
     end
 end
 
+-- A trainer interaction gives us the player's location, not the NPC's spawn.
+local function RememberVisit(data, source)
+    if not EUI.PlanTravelRoute then return end
+    local map = C_Map.GetBestMapForUnit("player")
+    if issecretvalue(map) or not map then return end
+    local p = C_Map.GetPlayerMapPosition(map, "player")
+    if issecretvalue(p) or not p or issecretvalue(p.x) or issecretvalue(p.y) then return end
+    if not p.x or not p.y or p.x < 0 or p.x > 1 or p.y < 0 or p.y > 1 or (p.x == 0 and p.y == 0) then return end
+    data.visits = data.visits or {}
+    data.visits[source] = { map = map, x = p.x, y = p.y }
+end
+
+local function Visit(data, skill)
+    return EUI.PlanTravelRoute and skill and not skill.recipe and data and data.visits and data.visits[skill.source]
+end
+
 local function Capture()
     if not atTrainer or InCombatLockdown() then return end
     local data = Data()
     if not data then return end
     local kind = C_Trainer.GetTrainerType()
-    local source = (EUI.PlainString(UnitName("npc")) or EllesmereUI.L("Trainer")) .. " - " .. GetZoneText()
+    local npc = EUI.PlainString(UnitName("npc"))
+    local zone = EUI.PlainString(GetZoneText())
+    local source = (npc or EllesmereUI.L("Trainer")) .. " - " .. (zone or "")
+    if npc and zone then RememberVisit(data, source) end
     live = {}
     for i = 1, GetNumTrainerServices() do
         local name, state, icon, level, rank = GetTrainerServiceInfo(i)
@@ -48,7 +67,7 @@ local function Capture()
             end
             local previous = data.skills[key]
             local spell = previous and previous.spell
-            if not previous then spell = TrainerSpell(i, name) end
+            if not spell then spell = TrainerSpell(i, name) end
             data.skills[key] = {
                 spell = spell,
                 key = key, kind = kind, name = name, rank = rank, icon = icon,
@@ -127,6 +146,7 @@ local function ShowTip(row)
     tipOwner = row
     local index = live and live[s.key]
     local cost = s.cost and Price(s.cost, s.kind == PET)
+    local tip = Visit(Data(), s) and EllesmereUI.L("Alt-click to route to your last visit (approximate).")
     if index and not InCombatLockdown() then
         GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
         GameTooltip:SetTrainerService(index)
@@ -136,12 +156,14 @@ local function ShowTip(row)
     else
         local details = s.name .. " " .. (s.rank or "") .. "\n" .. s.source
         if s.req ~= "" then details = details .. "\n" .. REQUIRES_LABEL .. " " .. s.req end
+        if tip then details = details .. "\n" .. tip end
         EUI.ShowWidgetTooltip(row, details, { footer = cost })
         return
     end
     if s.source ~= "" then GameTooltip:AddLine(s.source, .7, .85, .95, true) end
     if s.req and s.req ~= "" then GameTooltip:AddLine(s.req, 1, .5, .3, true) end
     if cost then GameTooltip:AddLine(cost, 1, 1, 1) end
+    if tip then GameTooltip:AddLine(tip, EUI.GetAccentColor()) end
     GameTooltip:Show()
 end
 
@@ -186,6 +208,7 @@ local function Refresh()
     local query, level = strlower(p.search:GetText()), Level()
     local copper, points, count = 0, 0, 0
     local nextLevel, nextCost
+    local estimates, estimatedCost = 0, 0
     local skills = data.skills
     if p.tab == "recipes" then skills = recipes or {} end
     wipe(p.list)
@@ -199,6 +222,8 @@ local function Refresh()
             if order == 1 and s.cost then
                 count = count + 1
                 if s.kind == PET then points = points + s.cost else copper = copper + s.cost end
+            elseif order == 2 then
+                estimates, estimatedCost = estimates + 1, estimatedCost + s.cost
             elseif order == 3 then
                 if not nextLevel or s.level < nextLevel then nextLevel, nextCost = s.level, 0 end
                 if s.level == nextLevel then nextCost = nextCost + s.cost end
@@ -206,6 +231,7 @@ local function Refresh()
         end
     end
     table.sort(p.list, Sort)
+    p.estimate:SetText(estimates > 0 and EllesmereUI.Lf("Check now (%d)   Estimated cost %s", estimates, Price(estimatedCost)) or "")
     if p.tab == "recipes" then
         p.summary:SetText(EllesmereUI.L("Open your profession, then click Recipes to refresh."))
     elseif #p.list == 0 then
@@ -221,6 +247,14 @@ end
 
 local function ToggleSkip(row, button)
     local s, data = row.skill, Data()
+    if button == "LeftButton" then
+        local p = Visit(data, s)
+        if p and IsAltKeyDown() then
+            panel:Hide()
+            EUI.PlanTravelRoute(p.map, p.x, p.y, EllesmereUI.Lf("Last visit: %s", s.source))
+        end
+        return
+    end
     if button ~= "RightButton" or not data or not s or s.state == "used" then return end
     local skip, all = not data.skipped[s.key], IsControlKeyDown()
     local function Change()
@@ -263,15 +297,17 @@ end
 local function SelectTab(key)
     panel.tab, panel.page = key, 1
     recipes = key == "recipes" and Recipes() or nil
+    local accent = EUI.HexColor(EUI.GetAccentColor())
     for tab, label in pairs(panel.tabs) do
-        if key == tab then label:SetTextColor(EUI.GetAccentColor())
-        else label:SetTextColor(1, 1, 1) end
+        label:SetText(key == tab and accent .. label.caption .. "|r" or label.caption)
     end
     Refresh()
 end
 
 local function Tab(key, label, x, width)
-    panel.tabs[key] = Button(label, x, 48, width, function() SelectTab(key) end)
+    local title = Button(label, x, 48, width, function() SelectTab(key) end)
+    title.caption = EUI.L(label)
+    panel.tabs[key] = title
 end
 
 local function Build()
@@ -292,6 +328,7 @@ local function Build()
     p:SetScript("OnHide", function()
         HideTip()
         p.search:ClearFocus()
+        p.search:SetText("")
         recipes = nil
         wipe(p.list)
         for _, row in ipairs(p.rows) do row.skill = nil end
@@ -301,10 +338,13 @@ local function Build()
     bg:SetAllPoints()
     bg:SetColorTexture(.045, .052, .063, .98)
     EUI.PP.CreateBorder(p, 1, 1, 1, .24)
-    local title = Text(p, 14, 14, 200, 17)
+    local title = Text(p, 14, 14, 98, 17)
     title:SetText(EllesmereUI.L("Training"))
     title:SetTextColor(EUI.GetAccentColor())
-    Text(p, 205, 16, 95, 12, "RIGHT"):SetText(EllesmereUI.L("Search"))
+    if EUI.OpenNearbyService and GetLibQuestieDB then
+        Button("Find trainer", 118, 10, 112, function() EUI.OpenNearbyService("TRAINER") end)
+    end
+    Text(p, 235, 16, 65, 12, "RIGHT"):SetText(EllesmereUI.L("Search"))
     local search = CreateFrame("EditBox", nil, p)
     p.search = search
     search:SetSize(201, 25)
@@ -327,7 +367,8 @@ local function Build()
     Tab(TRADE, "Professions", 236, 119)
     Tab(PET, "Pet", 360, 66)
     Tab("recipes", "Recipes", 431, 127)
-    p.summary = Text(p, 14, 86, 544, 13)
+    p.summary = Text(p, 14, 77, 544, 13)
+    p.estimate = Text(p, 14, 94, 544, 12)
     for i = 1, 9 do
         local row = CreateFrame("Button", nil, p)
         p.rows[i] = row
@@ -349,7 +390,7 @@ local function Build()
         row.detail:SetTextColor(.65, .68, .71)
         row.status = Text(row, 322, 11, 97, 12)
         row.price = Text(row, 420, 11, 118, 12, "RIGHT")
-        row:RegisterForClicks("RightButtonUp")
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         row:SetScript("OnClick", ToggleSkip)
         row:SetScript("OnEnter", ShowTip)
         row:SetScript("OnLeave", HideTip)
@@ -365,9 +406,14 @@ local function Open()
     if not Enabled() then EUI.OpenPlugin(addon); return end
     if not panel then Build() end
     UpdateKnown()
+    panel:SetScale(math.min(1, UIParent:GetWidth() / 592, UIParent:GetHeight() / 541))
     panel.search:SetText("")
     panel:Show()
     SelectTab("all")
+end
+
+function EUI.OpenTrainingPlanner()
+    if panel and panel:IsShown() then panel:Raise() else Open() end
 end
 
 local function Remind(level)
@@ -375,12 +421,12 @@ local function Remind(level)
     if not data or not level then return end
     local total, count = 0, 0
     for key, s in pairs(data.skills) do
-        if s.kind == GENERAL and s.level == level and not data.skipped[key] and s.state ~= "used" then
+        if s.kind == GENERAL and s.level == level and s.req == "" and not data.skipped[key] and s.state ~= "used" then
             total, count = total + s.cost, count + 1
         end
     end
     if count > 0 then
-        print("|cff0cd29f" .. EllesmereUI.L("Training") .. "|r  " ..
+        EUI.Print(EllesmereUI.L("Training") .. "  " ..
             EllesmereUI.Lf("Skills to check at your trainer: %d", count) .. "  " .. Price(total) .. "  /euitrain")
     end
 end

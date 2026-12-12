@@ -32,14 +32,14 @@ local areas
 function ns.IndexSources()
     if not db then
         db = GetLibQuestieDB and GetLibQuestieDB(6, addon)
-        if not db then return "QuestieDB unavailable" end
+        if not db then return EllesmereUI.L("QuestieDB unavailable") end
         quests, drops, names, areas = {}, {}, {}, Areas()
         for _, place in ipairs(ns.List("Dungeons")) do
             for _, boss in ipairs(place.bosses) do names[boss[2]] = true end
         end
         ids, index, phase = db.Quest.GetAllIds(), 1, "Quests"
     end
-    if not ids then return "QuestieDB loaded" end
+    if not ids then return EllesmereUI.L("QuestieDB loaded") end
     local last = math.min(index + 63, #ids)
     for i = index, last do
         local id = ids[i]
@@ -58,11 +58,11 @@ function ns.IndexSources()
     if index > #ids then
         if phase == "Drops" then
             ids, names, areas = nil, nil, nil
-            return "QuestieDB loaded"
+            return EllesmereUI.L("QuestieDB loaded")
         end
         ids, index, phase = db.Item.GetAllIds(), 1, "Drops"
     end
-    return ("%s   %d%%"):format(phase, 100 * (index - 1) / math.max(1, #ids)), true
+    return ("%s   %d%%"):format(EllesmereUI.L(phase), 100 * (index - 1) / math.max(1, #ids)), true
 end
 
 function ns.Drops(name)
@@ -74,31 +74,49 @@ function ns.Drops(name)
     return links
 end
 
+local starterMaps
 local function Starter(entity, id)
     local name = entity.name(id) or ("#" .. id)
     if entity.spawns then
+        if not starterMaps then
+            starterMaps = {}
+            for map, area in pairs(ns.Areas()) do starterMaps[area] = map end
+        end
+        local fallback
         for area, points in pairs(entity.spawns(id) or {}) do
-            local p = points[1]
-            if p and p[1] >= 0 and p[2] >= 0 then
-                return ("%s    %s %.1f, %.1f"):format(name, C_Map.GetAreaInfo(area) or area, p[1], p[2])
+            for _, p in ipairs(points) do
+                local x, y = p[1], p[2]
+                if x and y and x >= 0 and y >= 0 and x <= 100 and y <= 100 and (x > 0 or y > 0) then
+                    local text = ("%s    %s %.1f, %.1f"):format(name, C_Map.GetAreaInfo(area) or area, x, y)
+                    local zone = starterMaps[area]
+                    if zone then return text, { zone = zone, x = x, y = y, text = text } end
+                    fallback = fallback or text
+                    break
+                end
             end
         end
+        if fallback then return fallback end
     end
     return name
 end
 
+function ns.HasQuestStarts(map)
+    return quests and quests[map] ~= nil
+end
+
 function ns.QuestStarts(map, line)
-    if not quests or not quests[map] then return end
+    if not ns.HasQuestStarts(map) then return end
     local q = db.Quest
-    line("QuestieDB   /   Dungeon quests (all factions)", true)
+    line(EllesmereUI.L("QuestieDB   /   Dungeon quests (all factions)"), true)
     for _, id in ipairs(quests[map]) do
-        local status = C_QuestLog.IsQuestFlaggedCompleted(id) and "[Done] "
-            or C_QuestLog.GetLogIndexForQuestID(id) and "[Log] " or ""
+        local status = C_QuestLog.IsQuestFlaggedCompleted(id) and EllesmereUI.L("[Done]") .. " "
+            or C_QuestLog.GetLogIndexForQuestID(id) and EllesmereUI.L("[Log]") .. " " or ""
         line(status .. (q.name(id) or id), true)
         local starts = q.startedBy(id) or {}
         for group, entity in ipairs({ db.Npc, db.Object, db.Item }) do
             for _, key in ipairs(starts[group] or {}) do
-                line("    " .. Starter(entity, key))
+                local text, pin = Starter(entity, key)
+                line("    " .. text, false, pin)
             end
         end
     end

@@ -919,6 +919,13 @@ end
 
 -- Options-page entry points.
 EllesmereUI._FlightTimer = {
+    -- Snapshot once per travel plan, outside the per-edge loop.
+    HopEstimator = function()
+        local mult, speed = SpeedMultiplier(), Speed()
+        return function(from, to, yards)
+            return LearnedTime(from .. ":" .. to, mult) or yards / (speed * mult)
+        end
+    end,
     Get = Get,
     Cfg = Cfg,
     Apply = Apply,
