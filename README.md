@@ -1,5 +1,7 @@
 # EllesmereUI
 
+[Optional plugins and existing feature setup](PLUGIN_GUIDE.md)
+
 **Your entire interface in one addon.**
 
 EllesmereUI is a fully modular World of Warcraft UI suite built for players who want complete control without sacrificing performance or simplicity.

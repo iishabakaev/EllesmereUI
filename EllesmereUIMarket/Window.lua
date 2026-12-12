@@ -1,0 +1,272 @@
+if EUI_CLIENT_BLOCKED then return end
+
+local addon, M = ...
+local E = EllesmereUI
+if not (E and E.RegisterPlugin and E.RealmGroupName) then return end
+local panel, status, pageNumber, search
+local rows, items, tabs = {}, {}, {}
+local current, page, perPage = "Search", 1, 10
+local metrics = {
+    level = "Item level", ITEM_MOD_STRENGTH_SHORT = "Strength", ITEM_MOD_AGILITY_SHORT = "Agility",
+    ITEM_MOD_INTELLECT_SHORT = "Intellect", ITEM_MOD_SPIRIT_SHORT = "Spirit", ITEM_MOD_STAMINA_SHORT = "Stamina",
+}
+local slotNames = { "Head", "Neck", "Shoulder", "", "Chest", "Waist", "Legs", "Feet", "Wrist",
+    "Hands", "Ring", "Ring", "Trinket", "Trinket", "Back", "Main hand", "Off hand", "Ranged" }
+
+function M.Status(message)
+    status:SetText(message)
+end
+
+local function Money(price)
+    return ("%dg %02ds %02dc"):format(math.floor(price / 10000), math.floor(price / 100) % 100, price % 100)
+end
+
+local function Draw()
+    local pages = math.max(1, math.ceil(#items / perPage))
+    page = math.max(1, math.min(page, pages))
+    pageNumber:SetText(page .. " / " .. pages)
+    local list = M.Shopping()
+    for i, row in ipairs(rows) do
+        local offer = items[(page - 1) * perPage + i]
+        row.offer = offer
+        row:SetShown(offer ~= nil)
+        if offer then
+            row.name:SetText((list[offer.id] and "|cff0cd29f+ |r" or "") .. offer.name)
+            row.price:SetText(Money(offer.price))
+            local note = ""
+            if offer.quantity then
+                if not offer.quote then
+                    note = "No quote"
+                elseif offer.price > offer.quote.price then
+                    note = "|cffff9060Above low|r"
+                else
+                    note = "At/below low"
+                end
+            elseif offer.gain then
+                note = slotNames[offer.slot] .. "  +" .. offer.gain
+            elseif offer.previous and offer.previous ~= offer.price then
+                note = ("%+.1f%%"):format(100 * (offer.price / offer.previous - 1))
+            end
+            row.note:SetText(note)
+        end
+    end
+end
+
+function M.ShowTab(key, listings)
+    current, page = key, 1
+    local source = listings
+    if key == "Shopping" then source = M.Shopping()
+    elseif key == "Upgrades" then source = M.upgrades
+    elseif key == "Search" then source = M.results end
+    wipe(items)
+    for _, offer in pairs(source or {}) do items[#items + 1] = offer end
+    table.sort(items, function(a, b)
+        if a.price == b.price then return a.id < b.id end
+        return a.price < b.price
+    end)
+    for tab, label in pairs(tabs) do label:SetText((tab == current and "|cff0cd29f" or "") .. tab .. "|r") end
+    if key == "Upgrades" then
+        M.Status(M.metric and (#items .. " upgrades by " .. metrics[M.metric] .. ". Rescan after equipment or filter changes.")
+            or "Full scan checks usable gear against your equipped items.")
+    elseif key == "Shopping" then
+        M.Status("Last seen unit prices. Change since previous quote. Hover for date.")
+    elseif key == "Listings" then
+        M.Status("Your buyouts per unit vs. last search or scan. All variants combined.")
+    else
+        M.Status(#items .. " items by unit price. Search by name at the auction house.")
+    end
+    Draw()
+end
+
+local function Label(owner, x, y, width, text, size)
+    local label = owner:CreateFontString(nil, "OVERLAY")
+    E.ApplyModuleFont(label, nil, size or 12)
+    label:SetPoint("TOPLEFT", x, -y)
+    label:SetWidth(width)
+    label:SetJustifyH("LEFT")
+    label:SetWordWrap(false)
+    label:SetText(text)
+    return label
+end
+
+local function Button(x, y, width, text, action)
+    local b = CreateFrame("Button", nil, panel)
+    b:SetPoint("TOPLEFT", x, -y)
+    b:SetSize(width, 25)
+    local _, _, label = E.MakeStyledButton(b, text, 12, E.WB_COLOURS, action)
+    return label
+end
+
+local function Hover(row)
+    local offer = row.offer
+    GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+    if offer.link then GameTooltip:SetHyperlink(offer.link) else GameTooltip:SetItemByID(offer.id) end
+    GameTooltip:AddLine("Market  " .. Money(offer.price) .. "  " .. date("%d %b %H:%M", offer.time), E.GetAccentColor())
+    if offer.previous then GameTooltip:AddLine("Previous  " .. Money(offer.previous)) end
+    if offer.quantity then GameTooltip:AddLine("Quantity  " .. offer.quantity) end
+    if offer.quote then GameTooltip:AddLine("Market low  " .. Money(offer.quote.price) .. "  " .. date("%d %b %H:%M", offer.quote.time)) end
+    GameTooltip:Show()
+end
+
+local function SelectItem(row, button)
+    local offer = row.offer
+    if button == "RightButton" then
+        M.ToggleItem(offer.quote or offer)
+        if current == "Shopping" then M.ShowTab(current) else Draw() end
+    else
+        search:SetText(offer.name)
+        M.Search(offer.name)
+    end
+end
+
+local function Event(_, event)
+    if event == "REPLICATE_ITEM_LIST_UPDATE" then
+        M.ReadScan()
+    elseif event == "OWNED_AUCTIONS_UPDATED" then
+        M.ReadListings()
+    elseif event == "AUCTION_HOUSE_CLOSED" or event == "AUCTION_HOUSE_SHOW_ERROR" then
+        M.Cancel()
+        M.Status(event == "AUCTION_HOUSE_CLOSED" and "Auction house closed. Showing last seen prices." or "Auction house error. Try again.")
+    elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
+        M.Status("Search failed. Try again.")
+    else
+        M.Browse()
+    end
+end
+
+local function Build()
+    panel = CreateFrame("Frame", nil, UIParent)
+    panel:Hide()
+    panel:SetSize(454, 454)
+    panel:SetPoint("RIGHT", -35, 0)
+    panel:SetFrameStrata("DIALOG")
+    panel:SetClampedToScreen(true)
+    panel:EnableMouse(true)
+    panel:SetMovable(true)
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", panel.StartMoving)
+    panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
+    E.RegisterEscapeClose(panel)
+    local bg = panel:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.045, 0.055, 0.067, 0.98)
+    E.PP.CreateBorder(panel, 0.25, 0.28, 0.3, 1)
+    Label(panel, 14, 14, 255, "Market", 16):SetTextColor(E.GetAccentColor())
+    Button(325, 10, 78, "Settings", function() E.OpenPlugin(addon) end)
+    Button(410, 10, 30, "X", function() panel:Hide() end)
+
+    search = CreateFrame("EditBox", nil, panel)
+    search:SetPoint("TOPLEFT", 14, -46)
+    search:SetSize(230, 25)
+    search:SetFont(E.GetFontPath(), 12, "")
+    search:SetAutoFocus(false)
+    search:SetTextInsets(6, 6, 0, 0)
+    search:SetMaxLetters(80)
+    E.PP.CreateBorder(search, 0.23, 0.26, 0.3, 1)
+    local function Submit()
+        search:ClearFocus()
+        M.Search(strtrim(search:GetText()))
+    end
+    search:SetScript("OnEnterPressed", Submit)
+    search:SetScript("OnEscapePressed", search.ClearFocus)
+    Button(252, 46, 90, "Find", Submit)
+    Button(350, 46, 90, "Full scan", M.Scan)
+    for i, key in ipairs({ "Search", "Shopping", "Upgrades", "Listings" }) do
+        tabs[key] = Button(14 + (i - 1) * 108, 82, 102, key, function()
+            if key == "Listings" then M.CheckListings() else M.ShowTab(key) end
+        end)
+    end
+    status = Label(panel, 14, 117, 426, "", 11)
+    status:SetTextColor(0.75, 0.8, 0.85)
+    for i = 1, perPage do
+        local row = CreateFrame("Button", nil, panel)
+        row:SetSize(426, 25)
+        row:SetPoint("TOPLEFT", 14, -139 - (i - 1) * 26)
+        row:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2")
+        row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        row:SetScript("OnClick", SelectItem)
+        row:SetScript("OnEnter", Hover)
+        row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        row.name = Label(row, 2, 5, 194, "")
+        row.note = Label(row, 200, 5, 100, "")
+        row.note:SetTextColor(E.GetAccentColor())
+        row.price = Label(row, 302, 5, 122, "")
+        row.price:SetJustifyH("RIGHT")
+        row.price:SetTextColor(1, 0.84, 0.49)
+        rows[i] = row
+    end
+    Label(panel, 14, 417, 270, "Click to search. Right-click to toggle shopping.", 11)
+    Button(295, 411, 32, "<", function() page = page - 1; Draw() end)
+    pageNumber = Label(panel, 328, 417, 78, "", 11)
+    pageNumber:SetJustifyH("CENTER")
+    Button(408, 411, 32, ">", function() page = page + 1; Draw() end)
+    panel:SetScript("OnEvent", Event)
+    panel:SetScript("OnHide", function(self)
+        self:UnregisterAllEvents()
+        M.Cancel()
+        M.results, M.upgrades, M.metric = nil, nil, nil
+        wipe(items)
+        for _, row in ipairs(rows) do row.offer = nil end
+    end)
+end
+
+local function Open()
+    if not panel then Build() end
+    if panel:IsShown() then return end
+    panel:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    panel:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+    panel:RegisterEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+    panel:RegisterEvent("AUCTION_HOUSE_SHOW_ERROR")
+    panel:RegisterEvent("AUCTION_HOUSE_CLOSED")
+    panel:RegisterEvent("OWNED_AUCTIONS_UPDATED")
+    panel:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+    panel:Show()
+    M.ShowTab(next(M.Shopping()) and "Shopping" or "Search")
+end
+
+SLASH_ELLESMEREUIMARKET1 = "/euimarket"
+SlashCmdList.ELLESMEREUIMARKET = function()
+    if panel and panel:IsShown() then panel:Hide() else Open() end
+end
+
+local function Settings(_, parent, y)
+    local W = E.Widgets
+    local _, h = W:DualRow(parent, y, {
+        type = "button", text = "Open Market", onClick = Open,
+    }, {
+        type = "input", text = "Max gold per item (0 = unlimited)",
+        getValue = function() return tostring(M.Settings().budget or 0) end,
+        setValue = function(v) M.Settings().budget = math.max(0, tonumber(v) or 0) end,
+    })
+    y = y - h
+    _, h = W:DualRow(parent, y, {
+        type = "dropdown", text = "Upgrade metric", values = metrics,
+        getValue = function() return M.Settings().metric or "level" end,
+        setValue = function(v) M.Settings().metric = v end,
+    }, {
+        type = "dropdown", text = "Best per slot", values = { cheap = "Cheapest", value = "Gold per point", gain = "Largest gain" },
+        getValue = function() return M.Settings().ranking or "cheap" end,
+        setValue = function(v) M.Settings().ranking = v end,
+    })
+    y = y - h
+    _, h = W:DualRow(parent, y, {
+        type = "slider", text = "Minimum gain", min = 1, max = 100, step = 1,
+        getValue = function() return M.Settings().minimum or 1 end,
+        setValue = function(v) M.Settings().minimum = v end,
+    }, E.IS_FOREVER and {
+        type = "toggle", text = "Share full scan prices",
+        tooltip = "Keep unit prices until logout for Forever Essentials. Select Market as the price source there.",
+        getValue = function() return M.Settings().sharePrices or false end,
+        setValue = M.SharePrices,
+    } or E.BlankRowCfg())
+    return math.abs(y - h)
+end
+
+E.RegisterPlugin(addon, {
+    label = "Market",
+    modules = { {
+        key = "Auctions", title = "Auction House", pages = { "Shopping" },
+        description = "Open /euimarket at the auction house. Full scan applies these filters to usable gear.",
+        buildPage = Settings,
+    } },
+})

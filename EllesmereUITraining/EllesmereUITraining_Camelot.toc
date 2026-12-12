@@ -1,0 +1,10 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: |cff0cd29fEllesmereUI|r Training
+## Category: |cff0cd29fEllesmere|rUI
+## Group: EllesmereUI
+## Notes: Remember trainer visits, plan costs and review profession recipes. Open with /euitrain.
+## Dependencies: EllesmereUI
+## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
+
+EllesmereUITraining.lua

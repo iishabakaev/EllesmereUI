@@ -44,7 +44,7 @@ _G._EUI_BuildLootFeedPage = function(pageName, parent, yOffset)
     -- only with the price addon's API at hand.
     local FE = EllesmereUI._ModuleNS["EllesmereUIForeverEssentials"]
     local function auctionSource()
-        return FE.PriceSourceLoaded("AUCTIONATOR") or FE.PriceSourceLoaded("BBB")
+        return FE.PriceSourceLoaded("AUCTIONATOR") or FE.PriceSourceLoaded("BBB") or FE.PriceSourceLoaded("MARKET")
     end
     local function pricesUnused()
         return not (LF.Get("tracker") or (LF.Get("items") and LF.Get("showPrice")))
@@ -54,7 +54,7 @@ _G._EUI_BuildLootFeedPage = function(pageName, parent, yOffset)
     end
     local function auctionTip()
         if off() then return "Loot Feed" end
-        if not auctionSource() then return "This option requires Auctionator or BootyBayBroker to be loaded." end
+        if not auctionSource() then return "Enable Share full scan prices in Market or load Auctionator or BootyBayBroker." end
         return "This option requires Gold per Hour Tracker or Show Item Price to be enabled."
     end
     local function style()

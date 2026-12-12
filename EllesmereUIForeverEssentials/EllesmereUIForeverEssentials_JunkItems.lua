@@ -869,6 +869,11 @@ EllesmereUI._JunkItems = {
     -- Bags: a Junk Marker mark came or went, or the marker was switched. Does
     -- nothing while the window is inactive (coming back re-reads every bag).
     Refresh = RequestRefresh,
+    MarketUpdated = function()
+        if not (auctionOn and active) then return end
+        Forget("total")
+        RequestRefresh()
+    end,
 }
 
 F.Start(Apply, {

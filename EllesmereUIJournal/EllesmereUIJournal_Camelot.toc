@@ -1,0 +1,15 @@
+## Interface: 16001
+## AllowLoadGameType: camelot
+## Title: |cff0cd29fEllesmereUI|r Dungeon Journal
+## Category: |cff0cd29fEllesmere|rUI
+## Group: EllesmereUI
+## Notes: Browse encounters, dungeon quests, observed drops and group rolls.
+## Dependencies: EllesmereUI
+## OptionalDeps: QuestieDB
+## IconTexture: Interface\AddOns\EllesmereUI\media\eg-logo.tga
+
+..\EllesmereUIForeverEssentials\EllesmereUIForeverEssentials_MapTravelData.lua
+Encounters.lua
+Sources.lua
+Journal.lua
+Window.lua

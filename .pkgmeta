@@ -5,6 +5,10 @@ manual-changelog:
   markup-type: markdown
 
 move-folders:
+  EllesmereUI/EllesmereUIAtlas: EllesmereUIAtlas
+  EllesmereUI/EllesmereUIJournal: EllesmereUIJournal
+  EllesmereUI/EllesmereUIMarket: EllesmereUIMarket
+  EllesmereUI/EllesmereUITraining: EllesmereUITraining
   EllesmereUI/EllesmereUIActionBars: EllesmereUIActionBars
   EllesmereUI/EllesmereUIQuickdraw: EllesmereUIQuickdraw
   EllesmereUI/EllesmereUIAuraBuffReminders: EllesmereUIAuraBuffReminders

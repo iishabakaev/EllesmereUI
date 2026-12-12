@@ -175,34 +175,43 @@ function ns.Broker()
     return bbb and type(bbb.ItemUnitValue) == "function" and bbb or nil
 end
 
-ns.PRICE_SOURCES = { AUCTIONATOR = "Auctionator", BBB = "BootyBayBroker" }
-ns.PRICE_SOURCE_ORDER = { "AUCTIONATOR", "BBB" }
+ns.PRICE_SOURCES = { AUCTIONATOR = "Auctionator", BBB = "BootyBayBroker", MARKET = "Market" }
+ns.PRICE_SOURCE_ORDER = { "AUCTIONATOR", "BBB", "MARKET" }
 
 function ns.PriceSourceLoaded(source)
+    if source == "MARKET" then
+        return EllesmereUI.MarketUnitPrice and EllesmereUIMarketDB and EllesmereUIMarketDB.sharePrices or false
+    end
     if source == "BBB" then return ns.Broker() ~= nil end
     return ns.AuctionAPI() ~= nil
 end
 
 -- The price addon in use: the chosen one while it is loaded, else whichever
 -- is loaded (Auctionator first).
-function ns.PriceSource(choice)
-    if (choice == "BBB" or not ns.AuctionAPI()) and ns.Broker() then return "BBB" end
-    return "AUCTIONATOR"
+local function ResolveSource(choice)
+    if choice == "MARKET" and ns.PriceSourceLoaded("MARKET") then return "MARKET" end
+    local api = ns.AuctionAPI()
+    local broker = (choice == "BBB" or not api) and ns.Broker()
+    if broker then return "BBB", broker end
+    if not api and ns.PriceSourceLoaded("MARKET") then return "MARKET" end
+    return "AUCTIONATOR", api
 end
 
--- What the price addon values one of the item at, when it has a price:
--- Auctionator's last seen listing, or BootyBayBroker's unit value. The same
--- choice as ns.PriceSource, with each addon looked up once.
+function ns.PriceSource(choice)
+    return (ResolveSource(choice))
+end
+
+-- Match the source picker, including fallback when a provider is disabled.
 function ns.AuctionPrice(link, choice)
-    local api = ns.AuctionAPI()
-    local bbb = (choice == "BBB" or not api) and ns.Broker() or nil
+    local source, provider = ResolveSource(choice)
+    if source == "MARKET" then return EllesmereUI.MarketUnitPrice(link) end
     local ok, price
-    if bbb then
+    if source == "BBB" then
         local itemID = C_Item.GetItemInfoInstant(link)
         if not itemID then return end
-        ok, price = pcall(bbb.ItemUnitValue, bbb, itemID)
-    elseif api then
-        ok, price = pcall(api.GetAuctionPriceByItemLink, "EllesmereUI", link)
+        ok, price = pcall(provider.ItemUnitValue, provider, itemID)
+    elseif provider then
+        ok, price = pcall(provider.GetAuctionPriceByItemLink, "EllesmereUI", link)
     end
     if ok and type(price) == "number" and price > 0 then return price end
 end

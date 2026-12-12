@@ -787,7 +787,7 @@ _G._EUI_BuildForeverGeneralPage = function(pageName, parent, yOffset)
 
         local FE = EllesmereUI._ModuleNS["EllesmereUIForeverEssentials"]
         local function noPriceAddon()
-            return not (FE.PriceSourceLoaded("AUCTIONATOR") or FE.PriceSourceLoaded("BBB"))
+            return not (FE.PriceSourceLoaded("AUCTIONATOR") or FE.PriceSourceLoaded("BBB") or FE.PriceSourceLoaded("MARKET"))
         end
         -- Only Show When Bag Space Is Low (its threshold in the cog) | Use Auction Prices (its addon in the cog)
         local lowRow
@@ -800,7 +800,7 @@ _G._EUI_BuildForeverGeneralPage = function(pageName, parent, yOffset)
               end },
             { type = "toggle", text = "Use Auction Prices",
               disabled = noPriceAddon,
-              disabledTooltip = "This option requires Auctionator or BootyBayBroker to be loaded.",
+              disabledTooltip = "Enable Share full scan prices in Market or load Auctionator or BootyBayBroker.",
               getValue = function() return JI.Get("auctionPrices") == true end,
               setValue = function(v)
                   JunkSet("auctionPrices", v)
